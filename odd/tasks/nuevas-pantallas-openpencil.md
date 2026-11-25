@@ -35,7 +35,7 @@ T1. S2-S3 — Admin Reportes y Configuración — route: inline — status: done
 T2. S4-S5 — Admin Promociones/Cupones y Moderación de reseñas — route: inline — status: done — commit: d7160d1ed067fe724c4639c92a3883693f8d33c5.
 T3. S6-S8 — Cliente Escribir reseña, Devoluciones y reembolsos, Envíos — route: inline — status: done — commit: 5d5dd9e8ebbcfe3e8832f6565d098ae64026d817.
 T4. S9-S11 — Cliente Newsletter, Wishlist, Facturas — route: inline — status: done — commit: cd663804852b4b596376a4d9562cf88f699bedbf.
-T5. S12 — Flujo entre botones y pantallas + verificación visual — route: inline — status: done — commit: pending.
+T5. S12 — Flujo entre botones y pantallas + verificación visual — route: inline — status: done — commit: db06233a09e00f271d410193113f49b1edc833b1.
 
 ## Log
 
