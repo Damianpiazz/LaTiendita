@@ -32,7 +32,7 @@ S12. "Creame todas esas pantallas siguiendo el estilo de las pantallas actuales 
 ## Tasks
 
 T1. S2-S3 — Admin Reportes y Configuración — route: inline — status: done — commit: recorded in Log.
-T2. S4-S5 — Admin Promociones/Cupones y Moderación de reseñas — route: inline — status: pending — commit: pending.
+T2. S4-S5 — Admin Promociones/Cupones y Moderación de reseñas — route: inline — status: done — commit: recorded in Log.
 T3. S6-S8 — Cliente Escribir reseña, Devoluciones y reembolsos, Envíos — route: inline — status: pending — commit: pending.
 T4. S9-S11 — Cliente Newsletter, Wishlist, Facturas — route: inline — status: pending — commit: pending.
 T5. S12 — Flujo entre botones y pantallas + verificación visual — route: inline — status: pending — commit: pending.
