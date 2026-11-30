@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { AccountPageShell } from "@/features/customer/components/account-page-shell";
 import { OrderStatusBadge } from "@/features/customer/components/order-status-badge";
@@ -24,8 +25,16 @@ function displayDate(value: string | null | undefined): string {
     : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium" }).format(date);
 }
 
-export default async function OrderDetailPage({ params }: PageProps) {
-  const { id } = await params;
+export default function OrderDetailPage({ params }: PageProps) {
+  return (
+    <Suspense fallback={<div className="min-h-[50vh] bg-wf-canvas" aria-busy="true" />}>
+      <OrderDetailContent paramsPromise={params} />
+    </Suspense>
+  );
+}
+
+async function OrderDetailContent({ paramsPromise }: { paramsPromise: PageProps["params"] }) {
+  const { id } = await paramsPromise;
   const order = await getCustomerOrder(id);
 
   return (

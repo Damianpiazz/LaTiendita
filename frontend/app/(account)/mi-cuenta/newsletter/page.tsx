@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { AccountPageShell } from "@/features/customer/components/account-page-shell";
 import { NewsletterSwitch } from "@/features/customer/components/newsletter-switch";
@@ -8,7 +9,20 @@ export const metadata: Metadata = {
   title: "Newsletter",
 };
 
-export default async function NewsletterPage() {
+export default function NewsletterPage() {
+  return (
+    <AccountPageShell
+      title="Newsletter"
+      description="Elegí si querés recibir novedades y ofertas por email."
+    >
+      <Suspense fallback={<div className="min-h-[30vh]" aria-busy="true" />}>
+        <NewsletterContent />
+      </Suspense>
+    </AccountPageShell>
+  );
+}
+
+async function NewsletterContent() {
   const profile = await getCustomerProfile();
 
   return (

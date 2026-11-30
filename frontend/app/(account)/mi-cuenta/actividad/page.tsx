@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { AccountPageShell } from "@/features/customer/components/account-page-shell";
 import { ProfileActivity } from "@/features/customer/components/profile-activity";
@@ -8,15 +9,21 @@ export const metadata: Metadata = {
   title: "Actividad",
 };
 
-export default async function ActivityPage() {
-  const profile = await getCustomerProfile({ activityLimit: 50 });
-
+export default function ActivityPage() {
   return (
     <AccountPageShell
       title="Actividad"
       description="Pedidos y reseñas recientes de tu cuenta, de más nuevo a más viejo."
     >
-      <ProfileActivity activity={profile.activity} />
+      <Suspense fallback={<div className="min-h-[30vh]" aria-busy="true" />}>
+        <ActivityContent />
+      </Suspense>
     </AccountPageShell>
   );
+}
+
+async function ActivityContent() {
+  const profile = await getCustomerProfile({ activityLimit: 50 });
+
+  return <ProfileActivity activity={profile.activity} />;
 }

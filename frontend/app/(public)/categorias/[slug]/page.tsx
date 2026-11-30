@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { CategoryPage } from "@/features/category/pages/category-page";
 import {
@@ -26,8 +27,16 @@ export async function generateMetadata({
   return category ? { title: category.name } : {};
 }
 
-export default async function Page({ params }: CategoryRouteProps) {
-  const { slug } = await params;
+export default function Page({ params }: CategoryRouteProps) {
+  return (
+    <Suspense fallback={<div className="min-h-[50vh] bg-wf-canvas" aria-busy="true" />}>
+      <CategoryPageContent paramsPromise={params} />
+    </Suspense>
+  );
+}
+
+async function CategoryPageContent({ paramsPromise }: { paramsPromise: CategoryRouteProps["params"] }) {
+  const { slug } = await paramsPromise;
 
   return <CategoryPage slug={slug} />;
 }

@@ -1,6 +1,7 @@
 import { CheckoutSteps } from "@/features/checkout/components/checkout-steps";
 import { Breadcrumbs } from "@/features/product/components/breadcrumbs";
 import Link from "next/link";
+import { Suspense } from "react";
 
 type Status = "success" | "failure" | "pending";
 
@@ -19,12 +20,24 @@ const COPY: Record<Status, { title: string; message: string }> = {
   },
 };
 
-export default async function Page({
+export default function Page({
   params,
 }: {
   params: Promise<{ status: string }>;
 }) {
-  const { status } = await params;
+  return (
+    <Suspense fallback={<div className="min-h-[50vh] bg-wf-canvas" aria-busy="true" />}>
+      <CheckoutResultContent paramsPromise={params} />
+    </Suspense>
+  );
+}
+
+async function CheckoutResultContent({
+  paramsPromise,
+}: {
+  paramsPromise: Promise<{ status: string }>;
+}) {
+  const { status } = await paramsPromise;
   const key = (status in COPY ? status : "pending") as Status;
   const copy = COPY[key];
 

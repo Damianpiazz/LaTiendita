@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { AccountPageShell } from "@/features/customer/components/account-page-shell";
 import { ProfilePurchases } from "@/features/customer/components/profile-purchases";
@@ -8,15 +9,21 @@ export const metadata: Metadata = {
   title: "Mis pedidos",
 };
 
-export default async function OrdersPage() {
-  const profile = await getCustomerProfile();
-
+export default function OrdersPage() {
   return (
     <AccountPageShell
       title="Mis pedidos"
       description="Consultá el estado y el detalle de cada una de tus compras."
     >
-      <ProfilePurchases orders={profile.orders} />
+      <Suspense fallback={<div className="min-h-[30vh]" aria-busy="true" />}>
+        <OrdersContent />
+      </Suspense>
     </AccountPageShell>
   );
+}
+
+async function OrdersContent() {
+  const profile = await getCustomerProfile();
+
+  return <ProfilePurchases orders={profile.orders} />;
 }

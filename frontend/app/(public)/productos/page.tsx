@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { BenefitsBar } from "@/components/layout/benefits-bar";
 import { Breadcrumbs } from "@/features/product/components/breadcrumbs";
@@ -13,8 +14,20 @@ type PageProps = {
   searchParams: Promise<{ q?: string | string[] }>;
 };
 
-export default async function ProductsPage({ searchParams }: PageProps) {
-  const params = await searchParams;
+export default function ProductsPage({ searchParams }: PageProps) {
+  return (
+    <Suspense fallback={<div className="min-h-[50vh] bg-wf-canvas" aria-busy="true" />}>
+      <ProductsPageContent searchParamsPromise={searchParams} />
+    </Suspense>
+  );
+}
+
+async function ProductsPageContent({
+  searchParamsPromise,
+}: {
+  searchParamsPromise: PageProps["searchParams"];
+}) {
+  const params = await searchParamsPromise;
   const rawQuery = Array.isArray(params.q) ? params.q[0] : params.q;
   const [products, categories] = await Promise.all([getProducts({ size: 100 }), getCategories()]);
 
