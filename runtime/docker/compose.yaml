@@ -193,6 +193,9 @@ services:
     environment:
       <<: *app-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/orders
+      # El default de la app es localhost:8080; dentro del contenedor eso es
+      # el propio order-service y la validación de precios devuelve 404.
+      PRODUCT_SERVICE_BASE_URL: http://product-service:8080
     healthcheck: *app-health
     depends_on: *db-dep
 
@@ -209,6 +212,9 @@ services:
       MERCADO_PAGO_ACCESS_TOKEN: ${MERCADO_PAGO_ACCESS_TOKEN:-}
       MERCADO_PAGO_WEBHOOK_SECRET: ${MERCADO_PAGO_WEBHOOK_SECRET:-}
       MERCADO_PAGO_NOTIFICATION_URL: ${MERCADO_PAGO_NOTIFICATION_URL:-}
+      MERCADO_PAGO_BACK_URL_SUCCESS: ${MERCADO_PAGO_BACK_URL_SUCCESS:-}
+      MERCADO_PAGO_BACK_URL_FAILURE: ${MERCADO_PAGO_BACK_URL_FAILURE:-}
+      MERCADO_PAGO_BACK_URL_PENDING: ${MERCADO_PAGO_BACK_URL_PENDING:-}
     healthcheck: *app-health
     depends_on:
       <<: *db-dep
@@ -282,30 +288,26 @@ services:
     environment:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
       NGROK_FRONTEND_DOMAIN: ${NGROK_FRONTEND_DOMAIN:-}
+      # Mismo valor que el frontend: el gateway se sirve bajo /api y /actuator.
       NGROK_GATEWAY_DOMAIN: ${NGROK_GATEWAY_DOMAIN:-}
     extra_hosts:
       # Necesario en Linux; en Docker Desktop ya resuelve al host.
       - "host.docker.internal:host-gateway"
     volumes:
       - ./ngrok/ngrok.template.yml:/etc/ngrok/ngrok.template.yml:ro
+    entrypoint: ["/bin/sh", "-c"]
     command:
-      - /bin/sh
-      - -c
       - |
         if [ -z "$$NGROK_AUTHTOKEN" ]; then
           echo "NGROK_AUTHTOKEN vacío: túnel público desactivado";
           exec sleep infinity;
         fi
         cp /etc/ngrok/ngrok.template.yml /tmp/ngrok.yml
-        for spec in "FRONTEND_DOMAIN_PLACEHOLDER:$$NGROK_FRONTEND_DOMAIN" "GATEWAY_DOMAIN_PLACEHOLDER:$$NGROK_GATEWAY_DOMAIN"; do
-          placeholder=$${spec%%:*}
-          domain=$${spec#*:}
-          if [ -n "$$domain" ]; then
-            sed -i "s|$$placeholder|$$domain|" /tmp/ngrok.yml
-          else
-            sed -i "/$$placeholder/d" /tmp/ngrok.yml
-          fi
-        done
+        if [ -n "$$NGROK_FRONTEND_DOMAIN" ]; then
+          sed -i "s|FRONTEND_DOMAIN_PLACEHOLDER|$$NGROK_FRONTEND_DOMAIN|" /tmp/ngrok.yml
+        else
+          sed -i "/FRONTEND_DOMAIN_PLACEHOLDER/d" /tmp/ngrok.yml
+        fi
         exec ngrok start --all --config /tmp/ngrok.yml --log=stdout --log-format=logfmt
     ports:
       - "127.0.0.1:4040:4040"

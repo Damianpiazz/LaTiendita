@@ -168,20 +168,23 @@ Para una demo pública, `NEXT_PUBLIC_API_URL` debe apuntar a la **URL pública d
 
 ### 4. Exposición pública automática con ngrok
 
-El servicio `ngrok` arranca con el compose y crea dos endpoints HTTP:
+El servicio `ngrok` arranca con el compose y crea un endpoint público HTTP con *path routing*:
 
-- `frontend` → `host.docker.internal:3000` (el Next.js del host).
-- `gateway` → `gateway:8081` (para `POST /api/webhooks/mercado-pago` y para mostrar el sistema a un cliente).
+- `/` y el resto de rutas → `host.docker.internal:3000` (el Next.js del host).
+- `/api/*` y `/actuator/*` → `gateway:8081` (incluye `POST /api/webhooks/mercado-pago`).
+
+El plan Free de ngrok incluye **un solo dev domain**, así que no hay dos URLs públicas distintas. Por eso `NGROK_FRONTEND_DOMAIN` y `NGROK_GATEWAY_DOMAIN` apuntan a la misma URL pública y el gateway se distingue por la ruta.
 
 Configuración:
 
 ```powershell
 # En runtime/docker/.env
 NGROK_AUTHTOKEN=tu_token
-# Opcional, recomendado para webhooks y demos estables:
-NGROK_FRONTEND_DOMAIN=tu-frontend.ngrok.app
-NGROK_GATEWAY_DOMAIN=tu-api.ngrok.app
+NGROK_FRONTEND_DOMAIN=https://TU_DOMINIO.ngrok-free.dev
+NGROK_GATEWAY_DOMAIN=https://TU_DOMINIO.ngrok-free.dev
 ```
+
+Para una demo pública, reinicie el frontend con `$env:NEXT_PUBLIC_API_URL = 'https://TU_DOMINIO.ngrok-free.dev'` (o en `frontend/.env.local`). El navegador cliente no puede usar `localhost` porque resolvería su propia máquina.
 
 Para ver las URLs asignadas:
 
@@ -190,7 +193,9 @@ docker compose -f runtime/docker/compose.yaml logs -f ngrok
 # o, en segundo plano: curl http://localhost:4040/api/tunnels
 ```
 
-Sin `NGROK_AUTHTOKEN`, el contenedor queda inactivo (`sleep infinity`) y el resto del stack funciona igual. Sin dominios reservados, ngrok genera una URL nueva en cada reinicio: actualice `CORS_ALLOWED_ORIGINS`, `NEXT_PUBLIC_API_URL` y `MERCADO_PAGO_NOTIFICATION_URL` cuando eso ocurra. Con dominios reservados esos valores quedan fijos. El webhook de Mercado Pago debe registrarse como `<URL_PUBLICA_DEL_GATEWAY>/api/webhooks/mercado-pago`.
+Sin `NGROK_AUTHTOKEN`, el contenedor queda inactivo (`sleep infinity`) y el resto del stack funciona igual. Sin dominio configurado, ngrok genera una URL nueva en cada reinicio: actualice `CORS_ALLOWED_ORIGINS`, `NEXT_PUBLIC_API_URL` y `MERCADO_PAGO_NOTIFICATION_URL` cuando eso ocurra. Con el dev domain esos valores quedan fijos. El webhook de Mercado Pago debe registrarse como `https://TU_DOMINIO.ngrok-free.dev/api/webhooks/mercado-pago`.
+
+En el plan Free, ngrok muestra una página intersticial a las peticiones `GET` del navegador. Para saltarla en pruebas, envíe el header `ngrok-skip-browser-warning: 1`; `curl` y los webhooks no la ven.
 
 ### 5. Verificación
 
