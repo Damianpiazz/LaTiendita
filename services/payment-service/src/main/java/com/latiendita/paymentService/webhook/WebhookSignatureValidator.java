@@ -37,22 +37,26 @@ public class WebhookSignatureValidator {
         String ts = parts.get("ts");
         String v1 = parts.get("v1");
         if (ts == null || v1 == null) {
-            log.warn("Header x-signature malformado: {}", signatureHeader);
+            log.warn("Header x-signature malformado");
             return false;
         }
 
-        String template = manifest(ts, requestId, resourceId);
-
-        String computed = hmacSha256Hex(secret, template);
-
-        boolean valid = MessageDigest.isEqual(
-                computed.getBytes(StandardCharsets.UTF_8),
-                v1.getBytes(StandardCharsets.UTF_8));
-
-        if (!valid) {
-            log.warn("Firma inválida. template={} calculado={}", template, computed);
+        String canonicalTemplate = manifest(ts, requestId, resourceId, true);
+        if (matches(secret, v1, canonicalTemplate)) {
+            return true;
         }
-        return valid;
+
+        // Algunos documentos del panel publican el manifest sin corchetes. Como ambas
+        // variantes exigen el mismo HMAC con la clave secreta, se acepta también esa
+        // forma para no descartar notificaciones legítimas durante la transición.
+        String legacyTemplate = manifest(ts, requestId, resourceId, false);
+        if (!canonicalTemplate.equals(legacyTemplate) && matches(secret, v1, legacyTemplate)) {
+            log.warn("Firma válida con manifest legacy sin corchetes; se acepta por compatibilidad");
+            return true;
+        }
+
+        log.warn("Firma inválida; se evaluaron los formatos canónico y legacy");
+        return false;
     }
 
     /**
@@ -63,16 +67,28 @@ public class WebhookSignatureValidator {
      * <b>el segmento entero</b> antes de calcular el HMAC (no dejarlo vacío), o el
      * hash no coincide con el que calculó Mercado Pago.</p>
      */
-    private static String manifest(String ts, String requestId, String resourceId) {
+    private static String manifest(String ts, String requestId, String resourceId,
+                                   boolean bracketed) {
         List<String> segments = new ArrayList<>(3);
         if (resourceId != null && !resourceId.isBlank()) {
-            segments.add("id:" + resourceId);
+            segments.add(valueSegment("id", resourceId, bracketed));
         }
         if (requestId != null && !requestId.isBlank()) {
-            segments.add("request-id:" + requestId);
+            segments.add(valueSegment("request-id", requestId, bracketed));
         }
-        segments.add("ts:" + ts);
+        segments.add(valueSegment("ts", ts, bracketed));
         return String.join(";", segments) + ";";
+    }
+
+    private static String valueSegment(String name, String value, boolean bracketed) {
+        return bracketed ? name + ":[" + value + "]" : name + ":" + value;
+    }
+
+    private static boolean matches(String secret, String expectedHex, String template) {
+        String computed = hmacSha256Hex(secret, template);
+        return MessageDigest.isEqual(
+                computed.getBytes(StandardCharsets.UTF_8),
+                expectedHex.getBytes(StandardCharsets.UTF_8));
     }
 
     private static Map<String, String> parse(String header) {
