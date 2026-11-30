@@ -1,7 +1,11 @@
 {
   "mcp": {
     "servers": {
-      "open-pencil": { "type": "local", "command": ["openpencil-mcp"] }
+      "open-pencil": { "type": "local", "command": ["openpencil-mcp"] },
+      "mercadopago": {
+        "type": "remote",
+        "url": "https://mcp.mercadopago.com/mcp"
+      }
     }
   }
 }
