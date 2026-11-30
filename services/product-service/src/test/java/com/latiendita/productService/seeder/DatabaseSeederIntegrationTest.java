@@ -47,6 +47,14 @@ class DatabaseSeederIntegrationTest {
                 """)).isZero();
         assertThat(count("SELECT count(*) FROM seeder_markers WHERE service = 'product' "
                 + "AND version = 'product-v1'")).isEqualTo(1);
+        // Ninguna fila apunta a un dominio externo: las imágenes se sirven
+        // desde el storage vía URL relativa al gateway.
+        assertThat(count("SELECT count(*) FROM products WHERE image_url LIKE "
+                + "'%example.test%'")).isZero();
+        assertThat(count("SELECT count(*) FROM products WHERE image_url LIKE "
+                + "'/api/products/images/productos/seed/%'")).isEqualTo(30);
+        assertThat(count("SELECT count(*) FROM categories WHERE image_url LIKE "
+                + "'/api/products/images/productos/seed/%'")).isEqualTo(20);
         assertThat(count("""
                 SELECT last_value FROM pg_sequences
                 WHERE schemaname = 'public' AND sequencename = 'categories_id_seq'

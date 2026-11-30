@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.latiendita.productService.product.dto.ProductDto;
 import com.latiendita.productService.storage.ImageStorageService;
 import com.latiendita.productService.storage.ImageStorageService.StoredImage;
 import java.io.InputStream;
@@ -53,6 +54,21 @@ class ProductImageControllerTest {
                 new MockMultipartFile("file", "nota.txt", "text/plain", new byte[] {1});
         assertThatThrownBy(() -> controller.upload(text))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldServeProductsWhoseImageUrlStoresTheGatewayRelativeUrl() {
+        when(productService.findById(7L)).thenReturn(new ProductDto(
+                7L, "Notebook", "/api/products/images/productos/uuid.png",
+                "SKU-7", null, 1, null));
+        when(images.download("productos/uuid.png"))
+                .thenReturn(Optional.of(new StoredImage(new byte[] {9}, "image/png")));
+
+        var response = controller.image(7L);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getContentType().toString()).isEqualTo("image/png");
+        verify(images).download("productos/uuid.png");
     }
 
     @Test

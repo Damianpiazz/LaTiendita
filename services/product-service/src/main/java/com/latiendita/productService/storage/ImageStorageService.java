@@ -72,6 +72,23 @@ public class ImageStorageService {
         }
     }
 
+    /** `false` cuando arrancó sin credenciales: storage deshabilitado. */
+    public boolean isEnabled() {
+        return container != null;
+    }
+
+    /** Comprueba la existencia de un blob sin descargarlo (best-effort). */
+    public boolean exists(String key) {
+        if (container == null) {
+            return false;
+        }
+        try {
+            return container.getBlobClient(key).exists();
+        } catch (BlobStorageException e) {
+            return false;
+        }
+    }
+
     /**
      * Sube (sobrescribe) un blob y devuelve la clave a guardar en {@code image_url}.
      */

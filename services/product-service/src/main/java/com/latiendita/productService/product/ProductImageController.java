@@ -34,6 +34,7 @@ public class ProductImageController {
 
     private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     private static final String KEY_PREFIX = "productos/";
+    private static final String URL_PREFIX = "/api/products/images/";
 
     private final ProductService productService;
     private final ImageStorageService images;
@@ -97,6 +98,11 @@ public class ProductImageController {
             return ResponseEntity.status(HttpStatus.FOUND)
                     .location(URI.create(ref))
                     .build();
+        }
+        // `image_url` puede guardar la clave del blob o ya la URL relativa que
+        // devuelve el upload del admin; en el segundo caso se extrae la clave.
+        if (ref.startsWith(URL_PREFIX)) {
+            ref = ref.substring(URL_PREFIX.length());
         }
         Optional<StoredImage> stored = images.download(ref);
         return stored

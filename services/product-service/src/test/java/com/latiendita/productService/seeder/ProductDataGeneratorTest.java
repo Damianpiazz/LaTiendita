@@ -49,6 +49,13 @@ class ProductDataGeneratorTest {
             assertThat(product.quantity()).isGreaterThanOrEqualTo(0);
             assertThat(product.title()).hasSizeLessThanOrEqualTo(255);
             assertThat(product.imageUrl()).hasSizeLessThanOrEqualTo(500);
+            // URL relativa al gateway: nada de dominios externos irresolubles.
+            assertThat(product.imageUrl()).startsWith("/api/products/images/productos/");
+            assertThat(product.imageUrl()).doesNotContain("example.test");
+        });
+        assertThat(dataset.categories()).allSatisfy(category -> {
+            assertThat(category.imageUrl()).startsWith("/api/products/images/productos/");
+            assertThat(category.imageUrl()).doesNotContain("example.test");
         });
     }
 

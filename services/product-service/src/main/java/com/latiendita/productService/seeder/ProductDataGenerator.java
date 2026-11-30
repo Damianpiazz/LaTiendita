@@ -59,8 +59,7 @@ public class ProductDataGenerator {
                     "Categoría sintética de pruebas " + code,
                     true,
                     i % 5 == 0,
-                    "https://images.example.test/" + prefix.toLowerCase(Locale.ROOT)
-                            + "/categorias/" + code + ".jpg"));
+                    SeedImages.url(i)));
         }
 
         List<SeedProduct> products = new ArrayList<>(properties.getCount());
@@ -74,8 +73,9 @@ public class ProductDataGenerator {
             BigDecimal originalPrice = price.multiply(BigDecimal.valueOf(1.20))
                     .setScale(2, RoundingMode.HALF_UP);
             String title = truncate(faker.commerce().productName(), 180) + " " + sku;
-            String imageUrl = "https://images.example.test/"
-                    + prefix.toLowerCase(Locale.ROOT) + "/productos/" + sku + ".jpg";
+            // URL relativa al gateway: el browser nunca habla con Azurite
+            // directo y el mismo valor sirve en local y en producción.
+            String imageUrl = SeedImages.url(i);
 
             products.add(new SeedProduct(
                     base + PRODUCT_OFFSET + i,
