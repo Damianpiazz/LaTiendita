@@ -21,6 +21,13 @@
       "skillPath": "engineering/skills/documentation/SKILL.md",
       "computedHash": "d401429502dcfb37aadfbeddcc3577a9618c393555d305c56821800570dcd1ed"
     },
+    "expose-localhost": {
+      "source": "ngrok/skills",
+      "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
+      "sourceType": "github",
+      "skillPath": "skills/expose-localhost/SKILL.md",
+      "computedHash": "b623cf95b723a6cf2bdc9f7f74b4ddf9a019da3ab159ebe3480a5354c6bbb843"
+    },
     "floci": {
       "source": "floci-io/floci-cli",
       "sourceType": "github",
@@ -66,11 +73,60 @@
       "skillPath": "skills/multi-stage-dockerfile/SKILL.md",
       "computedHash": ""
     },
+    "ngrok-engine": {
+      "source": "ngrok/skills",
+      "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
+      "sourceType": "github",
+      "skillPath": "skills/ngrok-engine/SKILL.md",
+      "computedHash": "bc2142b18cb61a736ed6f7c6bc71dd1297443ed8b51c19097951c72c1753c101"
+    },
+    "ngrok-setup": {
+      "source": "ngrok/skills",
+      "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
+      "sourceType": "github",
+      "skillPath": "skills/ngrok-setup/SKILL.md",
+      "computedHash": "f6c196e8bfa7fc3eb3360142bf9bb5e46eeceff190b1988bb4c1c91d90a0979e"
+    },
+    "ngrok-surfaces": {
+      "source": "ngrok/skills",
+      "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
+      "sourceType": "github",
+      "skillPath": "skills/ngrok-surfaces/SKILL.md",
+      "computedHash": "faa77231c4cd30f6db5a03d2b6be7844a2e33cc6dd43b07bd2c8123f2f8eff40"
+    },
     "open-pencil": {
       "source": "open-pencil/open-pencil",
       "sourceType": "github",
       "skillPath": "skills/open-pencil/SKILL.md",
       "computedHash": "cd15a40bfd7b8713a6e218db08159dde9b2509a5943739fb6c1a3e9896424df6"
+    },
+    "provision-sandbox-access": {
+      "source": "ngrok/skills",
+      "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
+      "sourceType": "github",
+      "skillPath": "skills/provision-sandbox-access/SKILL.md",
+      "computedHash": "985b19838a0461336020f244c94c98ece789a861eb106e38a3138241099d9283"
+    },
+    "receive-webhooks": {
+      "source": "ngrok/skills",
+      "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
+      "sourceType": "github",
+      "skillPath": "skills/receive-webhooks/SKILL.md",
+      "computedHash": "91db474e54af921d736b50fa4faffc51260c530fb7921b74f6abafe4e81d18fc"
+    },
+    "run-mcp-gateway": {
+      "source": "ngrok/skills",
+      "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
+      "sourceType": "github",
+      "skillPath": "skills/run-mcp-gateway/SKILL.md",
+      "computedHash": "42a1953f06d6b2f71b94eaa1a14b3cd4c839af59cc0ffd99c9affdfa5fad8cb1"
+    },
+    "secure-endpoint": {
+      "source": "ngrok/skills",
+      "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
+      "sourceType": "github",
+      "skillPath": "skills/secure-endpoint/SKILL.md",
+      "computedHash": "940081f967587b40b89e2dd9363da241a1b3c473b9463f944d24c40219a6afd0"
     },
     "shadcn": {
       "source": "shadcn-ui/ui",
@@ -96,6 +152,13 @@
       "sourceType": "github",
       "skillPath": "plugins/terraform/skills/terraform-test/SKILL.md",
       "computedHash": "8c66c1856320d5b74eb54b89f9c2553ff7e5733bfc08135edd922830287d0c0f"
+    },
+    "troubleshoot-ngrok": {
+      "source": "ngrok/skills",
+      "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
+      "sourceType": "github",
+      "skillPath": "skills/troubleshoot-ngrok/SKILL.md",
+      "computedHash": "74d494ff95d058ac6b517858d14760cede43131d9b1658df02ca4a4bde52eee3"
     },
     "ui-ux-pro-max": {
       "source": "nextlevelbuilder/ui-ux-pro-max-skill",
