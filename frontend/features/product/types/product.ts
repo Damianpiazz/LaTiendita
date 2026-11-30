@@ -10,4 +10,10 @@ export type Product = {
   /** Group inside the category, e.g. `Audio` under `Tecnología`. */
   subcategory: string;
   featured: boolean;
+  /**
+   * Main image as stored by the API: a gateway-relative URL like
+   * `/api/products/images/productos/<key>` (or an absolute URL for legacy
+   * rows). `null` when the product has no image.
+   */
+  imageUrl?: string | null;
 };

@@ -50,7 +50,11 @@ export async function ProductDetailPage({ slug }: { slug: string }) {
 
       <section className="bg-wf-surface px-12 py-10">
         <div className="mx-auto grid w-full max-w-[1440px] gap-14 lg:grid-cols-[640px_minmax(0,1fr)]">
-          <ProductGallery count={product.galleryCount} />
+          <ProductGallery
+            count={product.galleryCount}
+            images={product.images}
+            alt={product.name}
+          />
           <ProductInfo product={productWithReviews} />
         </div>
       </section>

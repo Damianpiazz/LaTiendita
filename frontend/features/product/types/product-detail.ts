@@ -28,4 +28,6 @@ export type ProductDetail = Product & {
   reviewCount: number;
   soldCount: number;
   galleryCount: number;
+  /** Gallery URLs in order (same shape as `Product.imageUrl`). */
+  images?: string[];
 };

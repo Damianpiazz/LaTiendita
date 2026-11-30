@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { ImagePlaceholder } from "@/components/ui/image-placeholder";
+import { ProductImage } from "@/components/ui/product-image";
 import { AddToCartButton } from "@/features/cart/components/add-to-cart-button";
 import { formatPrice } from "@/features/product/helpers/format-price";
 import type { Product } from "@/features/product/types";
@@ -69,7 +69,12 @@ export function ProductCard({ product, variant = "grid" }: ProductCardProps) {
       )}
     >
       <Link href={productHref} aria-label={product.name}>
-        <ImagePlaceholder className={cn("w-full", styles.image)} />
+        <ProductImage
+          src={product.imageUrl}
+          alt={product.name}
+          className={cn("w-full object-cover", styles.image)}
+          placeholderClassName={cn("w-full", styles.image)}
+        />
       </Link>
 
       <div className={cn("flex flex-1 flex-col", styles.body)}>

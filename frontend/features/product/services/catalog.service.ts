@@ -47,6 +47,7 @@ type ProductDto = {
   quantity?: number;
   stock?: number;
   fulfillment?: string | null;
+  imageUrl?: string | null;
   images?: string[];
   description?: string[];
   highlights?: string[];
@@ -84,10 +85,17 @@ function toProduct(dto: ProductDto): Product {
     subcategory: dto.subcategory ?? "",
     slug: dto.slug,
     featured: Boolean(dto.featured),
+    imageUrl: dto.imageUrl ?? dto.images?.[0] ?? null,
   };
 }
 
 function toProductDetail(dto: ProductDto): ProductDetail {
+  const images = dto.images?.length
+    ? dto.images
+    : dto.imageUrl
+      ? [dto.imageUrl]
+      : [];
+
   return {
     ...toProduct(dto),
     sku: dto.sku ?? "",
@@ -103,7 +111,8 @@ function toProductDetail(dto: ProductDto): ProductDetail {
     rating: dto.rating ?? 0,
     reviewCount: dto.reviewCount ?? 0,
     soldCount: dto.soldCount ?? 0,
-    galleryCount: dto.galleryCount ?? dto.images?.length ?? 0,
+    galleryCount: dto.galleryCount ?? images.length,
+    images,
   };
 }
 

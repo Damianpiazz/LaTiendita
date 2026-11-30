@@ -162,6 +162,7 @@ describe("catalog service adapter", () => {
         subcategory: "Audio",
         slug: "auriculares-nc-450",
         featured: true,
+        imageUrl: null,
       },
     ]);
 
@@ -195,6 +196,7 @@ describe("catalog service adapter", () => {
       subcategory: "Audio",
       slug: "auriculares-nc-450",
       featured: true,
+      imageUrl: "one",
       sku: "0042",
       originalPrice: 32500,
       installmentCount: 1,
@@ -207,6 +209,7 @@ describe("catalog service adapter", () => {
       reviewCount: 0,
       soldCount: 0,
       galleryCount: 3,
+      images: ["one", "two", "three"],
     });
   });
 

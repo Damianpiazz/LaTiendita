@@ -4,6 +4,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { env } from "@/config/env";
 import type { ProductDetail } from "@/features/product/types";
 import type { Review, ReviewSummary } from "@/features/review/types";
 import type { Product } from "@/features/product/types";
@@ -115,6 +116,28 @@ describe("ProductDetailPage tabs and reviews", () => {
     expect(screen.queryByText(/Reseñas \(\d+\)/, { selector: '[role="tab"]' })).not.toBeInTheDocument();
     expect(screen.getByText(product.description[0])).toBeInTheDocument();
     expect(screen.queryByText("SoundCore")).not.toBeInTheDocument();
+  });
+
+  it("muestra la imagen real del producto en la galería", async () => {
+    mocks.findProductBySlug.mockResolvedValue({
+      ...product,
+      images: ["/api/products/images/productos/seed/seed-2.png"],
+    });
+
+    await renderPage();
+
+    const main = screen.getByRole("img", { name: product.name });
+    expect(main).toHaveAttribute(
+      "src",
+      `${env.apiBaseUrl}/api/products/images/productos/seed/seed-2.png`,
+    );
+  });
+
+  it("mantiene el placeholder cuando el producto no tiene imagen", async () => {
+    await renderPage();
+
+    expect(screen.queryByRole("img", { name: product.name })).not.toBeInTheDocument();
+    expect(screen.getByText("[ Imagen principal — 640 x 480 ]")).toBeInTheDocument();
   });
 
   it("muestra las especificaciones al cambiar de tab sin ocultar las reseñas", async () => {
