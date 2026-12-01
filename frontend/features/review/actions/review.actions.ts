@@ -81,7 +81,7 @@ export async function createReview(
   if (slug) revalidatePath(`/productos/${slug}`);
   revalidatePath("/mi-cuenta");
 
-  return { ok: true, message: "Reseña enviada. Se publicará después de la moderación." };
+  return { ok: true, message: "Reseña publicada." };
 }
 
 export async function markReviewHelpful(

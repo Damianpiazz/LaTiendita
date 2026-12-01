@@ -23,8 +23,8 @@ S8. Verificación: RED→GREEN en reglas observables; `mvnw.cmd verify`, `npx vi
 
 ## Tasks
 
-T1. S1-S3,S8 — Backend: publicación inmediata con rating/outbox y tests — route: inline — status: green (unit) / integration blocked by Docker — commit: pending.
-T2. S1,S4,S8 — Frontend real: alta y visibilidad inmediata con tests — route: inline — status: pending — commit: none.
+T1. S1-S3,S8 — Backend: publicación inmediata con rating/outbox y tests — route: inline — status: green (unit) / integration blocked by Docker — commit: 816b554.
+T2. S1,S4,S8 — Frontend real: alta y visibilidad inmediata con tests — route: inline — status: green — commit: pending.
 T3. S5,S8 — Mock parity de reseñas con tests — route: inline — status: pending — commit: none.
 T4. S6,S8 — Moderación administrativa en frontend con tests — route: inline — status: pending — commit: none.
 T5. S2,S7,S8 — Contratos, docs y verificación final — route: inline — status: pending — commit: none.
@@ -36,3 +36,5 @@ L1. "Bueno ahora quiero que me implementes todas las funcionalidades relacionada
 L2. 2026-12-01 — Decisión del usuario ante la pregunta "¿Cómo querés que se vea la reseña recién escrita en el producto?": "Publicación inmediata". El backend original creaba `pending` y solo publicaba tras aprobación admin; se cambia a `approved` y se mantiene la baja administrativa como control correctivo.
 
 L3. 2026-12-01 — T1 RED→GREEN: `ReviewServiceTest` falló con `expected: "approved" but was: "pending"` y pasó tras guardar `approved`, recalcular `product_ratings` y publicar `REVIEW_APPROVED` en `create`. `ReviewApiIntegrationTest` quedó actualizado para visibilidad inmediata y baja admin, pero no pudo ejecutarse: Testcontainers informó `Could not find a valid Docker environment`; es un bloqueo ambiental conocido, no un fallo de aserción.
+
+L4. 2026-12-01 — T2 RED→GREEN: el nuevo `review.actions.test.ts` falló esperando `"Reseña publicada."` y recibiendo `"Reseña enviada. Se publicará después de la moderación."`. Tras el cambio pasaron 2/2 pruebas de la acción y 10/10 del módulo `features/review`; se conservaron el payload, el bearer, las revalidaciones y el error 409.
