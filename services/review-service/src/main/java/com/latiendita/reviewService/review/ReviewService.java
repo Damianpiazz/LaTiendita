@@ -92,12 +92,22 @@ public class ReviewService {
                 .rating(request.rating())
                 .title(request.title().trim())
                 .body(request.body().trim())
-                .status(ReviewStatus.PENDING)
+                .status(ReviewStatus.APPROVED)
                 .helpfulVotes(0)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
-        return ReviewMapper.toDto(reviewRepository.save(review));
+        ReviewEntity saved = reviewRepository.save(review);
+
+        List<ReviewEntity> approved = reviewRepository.findAllByProductIdAndStatus(
+                request.productId(), ReviewStatus.APPROVED);
+        ProductRatingEntity rating = ProductRatingEntity.from(request.productId(), approved);
+        productRatingRepository.save(rating);
+        outboxWriter.append(REVIEW_EVENTS_TOPIC, saved.getId().toString(), REVIEW_APPROVED,
+                new ReviewApprovedEvent(REVIEW_APPROVED, saved.getId(), saved.getProductId(),
+                        saved.getRating(), rating.getAverage(), rating.getReviewCount(), Instant.now()));
+
+        return ReviewMapper.toDto(saved);
     }
 
     public ReviewDto markHelpful(UUID reviewId) {
