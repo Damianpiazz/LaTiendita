@@ -27,7 +27,7 @@ T1. S1-S3,S8 — Backend: publicación inmediata con rating/outbox y tests — r
 T2. S1,S4,S8 — Frontend real: alta y visibilidad inmediata con tests — route: inline — status: green — commit: f8e0204.
 T3. S5,S8 — Mock parity de reseñas con tests — route: inline — status: green — commit: d1d1a42.
 T4. S6,S8 — Moderación administrativa en frontend con tests — route: inline — status: green (14/14, 158/158 suite ampliada, tsc limpio) — commit: 431247e.
-T5. S2,S7,S8 — Contratos, docs y verificación final — route: inline — status: partial (docs + 234/234 tests + lint verdes; `next build` bloqueado por defecto preexistente ajeno) — commit: c91262c.
+T5. S2,S7,S8 — Contratos, docs y verificación final — route: inline — status: partial (docs + 234/234 tests + lint verdes; `next build` bloqueado por defecto preexistente ajeno) — commit: a0d8f32.
 
 ## Log
 
