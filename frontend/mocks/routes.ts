@@ -1,4 +1,4 @@
-import type { MockRoute } from "./adapter";
+import { MockHttpError, type MockRoute } from "./adapter";
 import {
   adminCategories,
   adminNavigation,
@@ -7,15 +7,18 @@ import {
   adminSummary,
 } from "./data/admin";
 import { categories } from "./data/categories";
-import {
-  customerApi,
-  customerOrdersApi,
-  customerProfile,
-  customerReviewsApi,
-} from "./data/customer";
+import { customerApi, customerOrdersApi, customerProfile } from "./data/customer";
 import { productDetails } from "./data/product-details";
 import { products } from "./data/products";
-import { getReviewSummaryMock, getReviewsMock } from "./data/reviews";
+import {
+  createReviewMock,
+  getOwnReviewsMock,
+  getReviewSummaryMock,
+  getReviewsMock,
+  listReviewsForModerationMock,
+  markReviewHelpfulMock,
+  moderateReviewMock,
+} from "./data/reviews";
 import { shippingMethods } from "./data/shipping";
 import { mockAuth } from "./data/auth";
 
@@ -44,6 +47,22 @@ type CategoryUpdate = {
   id?: string;
   featured?: boolean;
 };
+
+function currentMockUserId(headers: Record<string, string>): string {
+  return (
+    headers["x-user-id"]
+    ?? mockAuth.session().user?.id
+    ?? "mock-user-1"
+  );
+}
+
+function requireMockAdmin(headers: Record<string, string>): void {
+  const roles = headers["x-user-roles"] ?? mockAuth.session().user?.roles.join(",") ?? "";
+
+  if (!roles.split(",").map((role) => role.trim()).includes("admin")) {
+    throw new MockHttpError(403, { detail: "Admin role required" });
+  }
+}
 
 /**
  * Mock of the catalog, review and admin APIs.
@@ -153,7 +172,58 @@ export const mockRoutes: MockRoute[] = [
   {
     method: "GET",
     path: "/api/reviews/me",
-    handler: () => customerReviewsApi,
+    handler: () => getOwnReviewsMock(),
+  },
+  {
+    method: "POST",
+    path: "/api/reviews",
+    status: 201,
+    handler: ({ data, headers }) => {
+      const body = readBody<{
+        productId?: string | number;
+        rating?: number;
+        title?: string;
+        body?: string;
+      }>(data);
+
+      return createReviewMock({
+        productId: body.productId ?? "",
+        rating: Number(body.rating),
+        title: body.title ?? "",
+        body: body.body ?? "",
+        customerId: currentMockUserId(headers),
+      });
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/reviews/:reviewId/helpful",
+    handler: ({ params, headers }) =>
+      markReviewHelpfulMock(params.reviewId, currentMockUserId(headers)),
+  },
+  {
+    method: "GET",
+    path: "/api/admin/reviews",
+    handler: ({ searchParams, headers }) => {
+      requireMockAdmin(headers);
+
+      const content = listReviewsForModerationMock(
+        searchParams.get("status") ?? undefined,
+        searchParams.get("productId") ?? undefined,
+      );
+
+      return { content, number: 0, size: 20, totalElements: content.length };
+    },
+  },
+  {
+    method: "PATCH",
+    path: "/api/admin/reviews/:reviewId/status",
+    handler: ({ params, data, headers }) => {
+      requireMockAdmin(headers);
+      const body = readBody<{ status?: string; reason?: string }>(data);
+
+      return moderateReviewMock(params.reviewId, body.status ?? "", body.reason);
+    },
   },
   {
     method: "GET",

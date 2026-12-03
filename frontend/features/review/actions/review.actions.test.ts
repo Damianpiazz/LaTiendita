@@ -63,6 +63,27 @@ describe("createReview action", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
+  it("keeps slug product ids intact for the mock API", async () => {
+    const form = reviewForm();
+    form.set("productId", "auriculares-inalambricos");
+    const post = vi
+      .spyOn(httpClient, "post")
+      .mockResolvedValueOnce(response({ id: "review-mock-1", status: "approved" }) as never);
+
+    await createReview({ ok: false }, form);
+
+    expect(post).toHaveBeenCalledWith(
+      "/api/reviews",
+      {
+        productId: "auriculares-inalambricos",
+        rating: 5,
+        title: "Excelente",
+        body: "Muy bueno",
+      },
+      { headers: { Authorization: "Bearer customer-token" } },
+    );
+  });
+
   it("keeps the duplicate review error unchanged", async () => {
     vi.spyOn(httpClient, "post").mockRejectedValueOnce({ response: { status: 409 } });
 
