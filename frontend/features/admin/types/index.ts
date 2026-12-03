@@ -38,6 +38,15 @@ export type {
   AdminPaymentsQuery,
 } from "./payments";
 export type {
+  AdminReview,
+  AdminReviewModerationResult,
+  AdminReviews,
+  AdminReviewsCounts,
+  AdminReviewsQuery,
+  AdminReviewStatus,
+  AdminReviewStatusFilter,
+} from "./reviews";
+export type {
   AdminProduct,
   AdminProductPayload,
   AdminProductSpec,

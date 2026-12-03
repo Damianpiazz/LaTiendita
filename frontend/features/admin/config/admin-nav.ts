@@ -28,6 +28,7 @@ export const adminNavSections: AdminNavSection[] = [
       { label: "Categorías", href: "/admin/categorias" },
       { label: "Pagos", href: "/admin/pagos", badge: "payments" },
       { label: "Clientes", href: "/admin/clientes" },
+      { label: "Reseñas", href: "/admin/resenas" },
     ],
   },
   {

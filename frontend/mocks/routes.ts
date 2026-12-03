@@ -207,12 +207,35 @@ export const mockRoutes: MockRoute[] = [
     handler: ({ searchParams, headers }) => {
       requireMockAdmin(headers);
 
-      const content = listReviewsForModerationMock(
+      const all = listReviewsForModerationMock(
         searchParams.get("status") ?? undefined,
         searchParams.get("productId") ?? undefined,
       );
+      const [field, direction] = (
+        searchParams.get("sort") ?? "createdAt,desc"
+      ).split(",");
+      const sign = direction === "asc" ? 1 : -1;
+      const sorted = [...all].sort((a, b) => {
+        if (field === "rating") {
+          return (a.rating - b.rating) * sign;
+        }
 
-      return { content, number: 0, size: 20, totalElements: content.length };
+        const left = field === "updatedAt" ? a.updatedAt : a.createdAt;
+        const right = field === "updatedAt" ? b.updatedAt : b.createdAt;
+
+        return left.localeCompare(right) * sign;
+      });
+      const rawPage = Number(searchParams.get("page"));
+      const page = Number.isInteger(rawPage) && rawPage >= 0 ? rawPage : 0;
+      const size = readPositiveInt(searchParams, "size", 20);
+      const start = page * size;
+
+      return {
+        content: sorted.slice(start, start + size),
+        number: page,
+        size,
+        totalElements: sorted.length,
+      };
     },
   },
   {
