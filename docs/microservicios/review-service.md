@@ -2,7 +2,7 @@
 
 ## 1. Responsabilidad
 
-Gestiona las reseñas de productos: permite que los clientes que compraron un producto lo evalúen, expone las reseñas aprobadas con promedio y distribución por estrellas, administra la moderación (aprobar/rechazar) y los votos de "reseña útil". Publica el promedio actualizado para que `product-service` lo refleje en el catálogo.
+Gestiona las reseñas de productos: permite que los clientes que compraron un producto lo evalúen, publica la reseña de inmediato, expone las reseñas aprobadas con promedio y distribución por estrellas, administra la baja correctiva (`approved → rejected` con motivo) y los votos de "reseña útil". Publica el promedio actualizado para que `product-service` lo refleje en el catálogo.
 
 No gestiona el catálogo (pertenece a `product-service`), los pedidos (`order-service`) ni el carrito (`cart-service`). La verificación de compra se delega consultando a `order-service`; nunca almacena copias de pedidos.
 
@@ -19,10 +19,10 @@ Todas las rutas son relativas a la raíz del servicio (ej. `http://reviewService
 | `GET` | `/actuator/health` | Health check para probes de Kubernetes | — | `200` `{ status }` | No |
 | `GET` | `/api/reviews?productId=&page=&size=` | Lista paginada de reseñas **aprobadas** de un producto (orden: más recientes) | — | `200` Page\<ReviewDto\> | No |
 | `GET` | `/api/reviews/summary?productId=` | Resumen del producto: promedio, cantidad y distribución por estrellas | — | `200` ReviewSummaryDto | No |
-| `POST` | `/api/reviews` | Crea una reseña (estado inicial `pending`) | `CreateReviewRequest` | `201` ReviewDto | Sí |
+| `POST` | `/api/reviews` | Crea una reseña y la publica de inmediato (estado inicial `approved`) | `CreateReviewRequest` | `201` ReviewDto | Sí |
 | `POST` | `/api/reviews/{reviewId}/helpful` | Vota "reseña útil" | — | `200` ReviewDto | Sí |
-| `GET` | `/api/admin/reviews?status=&productId=&page=` | Listado para moderación (incluye `pending` y `rejected`) | — | `200` Page\<ReviewDto\> | Sí (rol `admin`) |
-| `PATCH` | `/api/admin/reviews/{reviewId}/status` | Aprueba o rechaza una reseña | `ModerateReviewRequest` | `200` ReviewDto | Sí (rol `admin`) |
+| `GET` | `/api/admin/reviews?status=&productId=&page=&size=&sort=` | Listado para moderación (publicadas, dadas de baja y `pending` legacy) | — | `200` Page\<ReviewDto\> | Sí (rol `admin`) |
+| `PATCH` | `/api/admin/reviews/{reviewId}/status` | Publica (solo desde `pending` legacy) o da de baja con motivo (`approved → rejected`) | `ModerateReviewRequest` | `200` ReviewDto | Sí (rol `admin`) |
 
 *Notas de integración:*
 - `GET /api/reviews` y `GET /api/reviews/summary` son de lectura pública (como `GET /api/products` en el gateway), para mostrar la sección "Reviews" del detalle de producto sin sesión.
@@ -111,9 +111,9 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 |---|---|
 | Elegibilidad | Solo clientes con un pedido que contenga el producto y en estado `PAID`, `SHIPPED` o `DELIVERED`. Se valida consultando a `order-service` (`GET /api/orders` del usuario, reenviando `X-User-Id`) y verificando que algún pedido incluya el `productId` |
 | Unicidad | Una sola reseña por `(customer_id, product_id)` → `409` si repite |
-| Moderación | Toda reseña nace `pending`; solo `approved` es pública. Transiciones: `pending → approved`, `pending → rejected` (con motivo), `approved → rejected` (baja posterior) |
+| Moderación | Toda reseña nueva nace `approved` y es pública de inmediato (no requiere aprobación previa). El administrador conserva la baja correctiva: `approved → rejected` con motivo obligatorio (máx. 500). `rejected` es terminal. Se conservan las transiciones legacy `pending → approved` y `pending → rejected` para datos previos a la publicación inmediata |
 | Promedio materializado | Se recalcula al cambiar el conjunto de aprobadas (aprobar, rechazar, bajar). `product_ratings` mantiene `average`, `review_count` y `distribution`; es la fuente de `GET /api/reviews/summary` |
-| Evento al aprobar | Al transicionar a `approved` (y al bajar una `approved`) se publica `REVIEW_APPROVED` / `REVIEW_STATUS_CHANGED` por Kafka (vía outbox) para que `product-service` actualice el promedio del producto |
+| Eventos de estado | Al crear una reseña `approved` se publica `REVIEW_APPROVED` en la misma transacción (outbox); al aprobar una `pending` legacy se publica el mismo evento. Al dar de baja una `approved` se publica `REVIEW_STATUS_CHANGED`. `product-service` consume ambos para actualizar el promedio del producto |
 | Votos | Un voto por `(review_id, customer_id)` → `409` si repite; solo sobre reseñas `approved`; el autor no puede votar su propia reseña → `409`. `helpful_votes` se incrementa en la misma transacción |
 
 ---
@@ -176,7 +176,7 @@ No hay `JWT_SECRET`: el gateway valida el JWT (issuer/firma de Authorizer) y pro
 
 | Evento | Dirección | Trigger | Payload |
 |---|---|---|---|
-| `review-events` (`REVIEW_APPROVED`) | Publica | Moderación aprueba una reseña | `{ reviewId, productId, rating, average, reviewCount }` |
+| `review-events` (`REVIEW_APPROVED`) | Publica | Creación de una reseña (publicación inmediata) o aprobación de una `pending` legacy | `{ reviewId, productId, rating, average, reviewCount }` |
 | `review-events` (`REVIEW_STATUS_CHANGED`) | Publica | Baja de una reseña aprobada (`approved → rejected`) | `{ reviewId, productId, status, average, reviewCount }` |
 | `product-events` (`PRODUCT_DELETED`) | Consume | Baja de producto en `product-service` | `{ productId }` → se descartan (o marcan) sus reseñas para no promediar productos inexistentes |
 
@@ -193,4 +193,4 @@ Fuente: `docs/OpenPencil/LaTiendita.fig`, página "WireFrame".
 | **Product Detail → cuerpo de "Reviews"** — tarjetas con autor, fecha, estrellas, título y texto | `GET /api/reviews?productId=&page=&size=` (solo reseñas `approved`) |
 | **Product Detail → enlace "More reviews"** | Paginación de `GET /api/reviews` (`page`, `size`) |
 | **Product Detail → botón "Agregar al carrito"** | No aplica: ver `cart-service.md` |
-| **Admin (sidebar: Resumen, Productos, Categorías, Pedidos, Pagos, Clientes)** — moderación de reseñas | `GET /api/admin/reviews?status=pending` (bandeja) y `PATCH /api/admin/reviews/{reviewId}/status` (aprobar/rechazar), con recálculo del promedio y publicación del evento |
+| **Admin → "Reseñas"** — bandeja de moderación con contadores por estado, orden por fecha, detalle y baja con motivo | `GET /api/admin/reviews?status=&page=&size=&sort=` (publicadas, dadas de baja y `pending` legacy) y `PATCH /api/admin/reviews/{reviewId}/status` (publicar legacy o dar de baja con motivo), con recálculo del promedio y publicación del evento |
