@@ -67,11 +67,14 @@ public class WebhookService {
 
     private static String resolveResourceId(WebhookNotification notification,
                                             String queryResourceId) {
+        if (queryResourceId != null && !queryResourceId.isBlank()) {
+            return queryResourceId;
+        }
         if (notification != null && notification.data() != null
                 && notification.data().id() != null && !notification.data().id().isBlank()) {
             return notification.data().id();
         }
-        return queryResourceId;
+        return null;
     }
 
     private static String resolveResourceType(WebhookNotification notification, String queryType) {

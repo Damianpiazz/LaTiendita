@@ -8,6 +8,7 @@ type OrderSummaryAction = {
   type?: "button" | "submit";
   disabled?: boolean;
   form?: string;
+  onClick?: () => void;
 };
 
 type OrderSummaryProps = {
@@ -80,6 +81,7 @@ export function OrderSummary({
           type={primaryAction.type ?? "button"}
           form={primaryAction.form}
           disabled={primaryAction.disabled}
+          onClick={primaryAction.onClick}
           className={primaryClassName}
         >
           {primaryAction.label}

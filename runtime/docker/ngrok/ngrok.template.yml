@@ -1,6 +1,6 @@
-# ngrok agent config v3. The Compose service renders this file into /tmp and
-# removes the domain placeholders when no reserved domain is configured.
-# With no reserved domain, ngrok assigns a random public URL on every start.
+# ngrok agent config v3. The Compose service renders this file into /tmp.
+# The account's Free plan has a single dev domain, so one public endpoint
+# serves the frontend at / and forwards /api and /actuator to the gateway.
 version: 3
 
 agent:
@@ -10,11 +10,37 @@ endpoints:
   - name: frontend
     url: FRONTEND_DOMAIN_PLACEHOLDER
     upstream:
+      # Fallback upstream; requests are forwarded to the internal endpoints.
+      url: host.docker.internal:3000
+    traffic_policy:
+      on_http_request:
+        # Las rutas BFF de Next.js deben llegar al frontend: son las que leen
+        # las cookies de sesión y llaman al gateway por el lado del servidor.
+        - expressions:
+            - "req.url.path.startsWith('/api/auth') || req.url.path.startsWith('/api/checkout')"
+          actions:
+            - type: forward-internal
+              config:
+                url: https://frontend.internal
+        - expressions:
+            - "req.url.path.startsWith('/api') || req.url.path.startsWith('/actuator')"
+          actions:
+            - type: forward-internal
+              config:
+                url: https://gateway.internal
+        - actions:
+            - type: forward-internal
+              config:
+                url: https://frontend.internal
+
+  - name: frontend-internal
+    url: https://frontend.internal
+    upstream:
       # The Next.js frontend runs on the host, outside Docker.
       url: host.docker.internal:3000
 
-  - name: gateway
-    url: GATEWAY_DOMAIN_PLACEHOLDER
+  - name: gateway-internal
+    url: https://gateway.internal
     upstream:
       # Public entry for /api/webhooks/mercado-pago and customer demos.
       url: gateway:8081

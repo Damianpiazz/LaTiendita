@@ -102,6 +102,19 @@ class WebhookServiceTest {
     }
 
     @Test
+    void shouldPreferQueryResourceIdForSignatureAndProcessing() {
+        String queryResourceId = "9999999999";
+        when(signatureValidator.isValid(SIGNATURE, REQUEST_ID, queryResourceId)).thenReturn(true);
+        when(inboxService.record(eq(ProviderType.MERCADO_PAGO), eq("99"), eq("payment"),
+                eq(queryResourceId), eq("payment.updated"), eq(true))).thenReturn(true);
+
+        webhookService.handle(ProviderType.MERCADO_PAGO, SIGNATURE, REQUEST_ID,
+                notification, queryResourceId, null);
+
+        verify(paymentService).applyFromProvider(ProviderType.MERCADO_PAGO, queryResourceId);
+    }
+
+    @Test
     void shouldFallBackToQueryParamsWhenBodyIsAbsent() {
         when(signatureValidator.isValid(SIGNATURE, REQUEST_ID, RESOURCE_ID)).thenReturn(true);
         when(inboxService.record(eq(ProviderType.MERCADO_PAGO), eq("payment:" + RESOURCE_ID),

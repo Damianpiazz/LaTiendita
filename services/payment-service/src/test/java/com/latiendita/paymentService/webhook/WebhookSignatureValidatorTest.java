@@ -31,6 +31,14 @@ class WebhookSignatureValidatorTest {
     }
 
     @Test
+    void shouldAcceptLegacySignatureWithoutBrackets() {
+        String v1 = hmacHex(SECRET, legacyTemplate(RESOURCE_ID, REQUEST_ID, TS));
+        String header = "ts=" + TS + ",v1=" + v1;
+
+        assertThat(validator(SECRET).isValid(header, REQUEST_ID, RESOURCE_ID)).isTrue();
+    }
+
+    @Test
     void shouldRejectSignatureComputedWithAnotherSecret() {
         String v1 = hmacHex("otro-secreto-diferente", template(RESOURCE_ID, REQUEST_ID, TS));
         String header = "ts=" + TS + ",v1=" + v1;
@@ -115,11 +123,15 @@ class WebhookSignatureValidatorTest {
     }
 
     private static String template(String resourceId, String requestId, String ts) {
+        return "id:[" + resourceId + "];request-id:[" + requestId + "];ts:[" + ts + "];";
+    }
+
+    private static String legacyTemplate(String resourceId, String requestId, String ts) {
         return "id:" + resourceId + ";request-id:" + requestId + ";ts:" + ts + ";";
     }
 
     private static String templateWithoutId(String requestId, String ts) {
-        return "request-id:" + requestId + ";ts:" + ts + ";";
+        return "request-id:[" + requestId + "];ts:[" + ts + "];";
     }
 
     private static String hmacHex(String secret, String payload) {
