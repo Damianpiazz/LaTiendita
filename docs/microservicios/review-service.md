@@ -10,13 +10,13 @@ No gestiona el catálogo (pertenece a `product-service`), los pedidos (`order-se
 
 ## 2. Endpoints
 
-> **Contrato implementado.** El servicio expone todos los endpoints detallados abajo, con persistencia PostgreSQL, moderación, votos, promedio materializado, publicación de eventos vía outbox y consumo de `PRODUCT_DELETED`. El contrato cubre el wireframe de `docs/OpenPencil/LaTiendita.fig` (página "WireFrame").
+> **Contrato implementado.** El servicio expone todos los endpoints detallados abajo, con persistencia PostgreSQL, moderación, votos, promedio materializado, publicación de eventos vía outbox y consumo de `PRODUCT_DELETED`.
 
 Todas las rutas son relativas a la raíz del servicio (ej. `http://reviewService:8080`). La identidad se resuelve con el header `X-User-Id` (inyectado por el gateway desde el JWT de Authorizer); la moderación exige el rol `admin` (header `X-User-Roles`).
 
 | Método | Ruta | Descripción | Request | Response | Auth |
 |---|---|---|---|---|---|
-| `GET` | `/actuator/health` | Health check para probes de Kubernetes | — | `200` `{ status }` | No |
+| `GET` | `/actuator/health` | Estado del servicio y de sus dependencias críticas | — | `200` `{ status }` | No |
 | `GET` | `/api/reviews?productId=&page=&size=` | Lista paginada de reseñas **aprobadas** de un producto (orden: más recientes) | — | `200` Page\<ReviewDto\> | No |
 | `GET` | `/api/reviews/summary?productId=` | Resumen del producto: promedio, cantidad y distribución por estrellas | — | `200` ReviewSummaryDto | No |
 | `POST` | `/api/reviews` | Crea una reseña y la publica de inmediato (estado inicial `approved`) | `CreateReviewRequest` | `201` ReviewDto | Sí |
@@ -139,20 +139,9 @@ No hay `JWT_SECRET`: el gateway valida el JWT (issuer/firma de Authorizer) y pro
 
 *Registro:* `spring.application.name=reviewService` (Eureka).
 
-### 5.2 Spring profiles
+### 5.2 Perfiles y overrides
 
-| Profile | Uso |
-|---|---|
-| `local` | Desarrollo con `docker compose` |
-| `test` | Tests automatizados (Testcontainers) |
-| `k8s` | Despliegue en Kubernetes |
-
-### 5.3 Recursos Kubernetes (orientativo)
-
-| Recurso | Request | Limit | Notas |
-|---|---|---|---|
-| CPU | `250m` | `1000m` | — |
-| Memoria | `512Mi` | `768Mi` | JVM con `-XX:MaxRAMPercentage=75` |
+El servicio no declara perfiles Spring propios: la variación por entorno se resuelve con variables de entorno y con los valores por defecto de `application.properties`. El seeder valida `seeder.allowed-profiles` (`dev,test,local`) y está deshabilitado por defecto (`SEEDER_ENABLED=false`). No se versionan archivos de perfil ni secretos.
 
 ---
 
@@ -182,15 +171,102 @@ No hay `JWT_SECRET`: el gateway valida el JWT (issuer/firma de Authorizer) y pro
 
 ---
 
-## 7. Cobertura del wireframe
+## 7. Casos de uso y flujos
 
-Fuente: `docs/OpenPencil/LaTiendita.fig`, página "WireFrame".
+| Caso de uso | Flujo | Endpoints / eventos |
+|---|---|---|
+| Consultar reseñas de un producto | Devuelve la página de reseñas `approved`, ordenadas por fecha descendente | `GET /api/reviews?productId=&page=&size=` |
+| Consultar el resumen de calificaciones | Devuelve promedio, cantidad y distribución por estrella desde `product_ratings` | `GET /api/reviews/summary?productId=` |
+| Crear una reseña | Valida producto, compra y unicidad; persiste la reseña en `approved`, recalcula el promedio y publica el evento | `POST /api/reviews` → `REVIEW_APPROVED` |
+| Votar "reseña útil" | Registra un voto único por cliente y reseña; incrementa el contador del autor | `POST /api/reviews/{reviewId}/helpful` |
+| Moderar reseñas | El administrador lista por estado, publica una `pending` legacy o da de baja una `approved` con motivo obligatorio | `GET /api/admin/reviews`, `PATCH /api/admin/reviews/{reviewId}/status` |
+| Baja correctiva | `approved → rejected` con motivo; recalcula el promedio y notifica el cambio | `REVIEW_STATUS_CHANGED` |
+| Producto eliminado | Descarta o marca las reseñas del producto para no promediar productos inexistentes | Evento `PRODUCT_DELETED` |
 
-| Pantalla del wireframe | Endpoints / responsabilidades del servicio |
+---
+
+## 8. Seguridad
+
+El servicio se ejecuta detrás del API Gateway y no valida JWT por sí mismo. El gateway valida la firma HS256 y el `iss` de Authorizer, aplica las reglas de rol y reenvía la identidad en `X-User-Id`, `X-User-Email`, `X-User-Roles` y `X-Correlation-Id`. La política por ruta está en la columna **Auth** de §2.
+
+Controles aplicados:
+
+- **Lectura pública acotada:** `GET /api/reviews` y `GET /api/reviews/summary` no requieren token y sólo exponen reseñas `approved`.
+- **Escritura autenticada:** crear una reseña y votar exigen `X-User-Id`; el cliente sólo puede operar en su propio nombre.
+- **Autorización administrativa:** `/api/admin/reviews/**` exige el rol `admin`, validado en el gateway.
+- **Elegibilidad verificada en servidor:** la compra se valida contra `order-service`; no se confía en el `orderId` ni en el estado enviados por el cliente.
+- **Datos sensibles:** no se exponen campos internos de moderación en las reseñas públicas; los logs no incluyen credenciales.
+- **Secretos:** se inyectan por variables de entorno y no se versionan. Cada servicio usa credenciales dedicadas para su base.
+
+---
+
+## 9. Observabilidad
+
+| Señal | Implementación |
 |---|---|
-| **Product Detail → sección "Reviews"** — encabezado con promedio de estrellas y cantidad de reseñas | `GET /api/reviews/summary?productId=` (promedio y conteo materializados en `product_ratings`) |
-| **Product Detail → sección "Reviews"** — distribución por cantidad de estrellas | `GET /api/reviews/summary?productId=` (campo `distribution` por estrella) |
-| **Product Detail → cuerpo de "Reviews"** — tarjetas con autor, fecha, estrellas, título y texto | `GET /api/reviews?productId=&page=&size=` (solo reseñas `approved`) |
-| **Product Detail → enlace "More reviews"** | Paginación de `GET /api/reviews` (`page`, `size`) |
-| **Product Detail → botón "Agregar al carrito"** | No aplica: ver `cart-service.md` |
-| **Admin → "Reseñas"** — bandeja de moderación con contadores por estado, orden por fecha, detalle y baja con motivo | `GET /api/admin/reviews?status=&page=&size=&sort=` (publicadas, dadas de baja y `pending` legacy) y `PATCH /api/admin/reviews/{reviewId}/status` (publicar legacy o dar de baja con motivo), con recálculo del promedio y publicación del evento |
+| Health | `GET /actuator/health` con grupos `liveness` y `readiness`; `readiness` incluye `db` |
+| Métricas | `GET /actuator/prometheus` y `/actuator/metrics`; tag `service=reviewService` |
+| Métricas de seeder | `seeder.rows`, `seeder.runs`, `seeder.duration`, `seeder.last.success` |
+| Trazas | Exportación OTLP (`OTLP_TRACING_ENDPOINT`); muestreo configurable (`TRACING_SAMPLING_PROBABILITY`, default `0.1`) |
+| Logs | Salida estructurada `logstash` a consola; nivel por `LOGGING_LEVEL_ROOT` |
+| Correlación | `X-Correlation-Id` aceptado y propagado en llamadas salientes a `order-service` y `product-service` |
+| Outbox | Relay periódico (`outbox.relay.poll-interval-ms`) con reintentos de publicación |
+| Apagado | `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` |
+
+---
+
+## 10. Pruebas
+
+| Nivel | Herramienta | Cobertura |
+|---|---|---|
+| Unitarias | JUnit 5 + Mockito | Reglas de reseña y moderación (`ReviewServiceTest`), clientes REST (`RestOrderClientTest`, `RestProductClientTest`), consumo de eventos (`ProductEventsConsumerTest`), outbox (`OutboxRelayTest`) y generación de datos (`ReviewDataGeneratorTest`) |
+| Integración | Spring Boot Test + Testcontainers | API completa y persistencia (`ReviewApiIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
+
+```powershell
+Set-Location services/review-service
+.\mvnw.cmd test
+```
+
+Las pruebas de integración requieren Docker (Testcontainers). Si el daemon no está disponible, la verificación se limita a compilación y pruebas unitarias.
+
+---
+
+## 11. Operación local
+
+| Aspecto | Valor |
+|---|---|
+| Servicio en Compose | `review-service` |
+| Puerto interno | `8080` (no se publica en el host) |
+| Base de datos | `review` (cluster PostgreSQL compartido `latiendita`) |
+| Dependencias de runtime | PostgreSQL, Kafka, Eureka, `order-service`, `product-service` |
+| Ruta en el gateway | `/api/reviews/**` y `/api/admin/reviews/**` → `lb://reviewService` |
+
+```powershell
+docker compose -f runtime/docker/compose.yaml up -d review-service
+docker compose -f runtime/docker/compose.yaml logs -f review-service
+curl "http://localhost:8081/api/reviews/summary?productId=1"
+```
+
+Los seeds locales se habilitan con `SEEDER_ENABLED=true` y sólo se ejecutan en los perfiles `dev`, `test` o `local`.
+
+---
+
+## 12. Compatibilidad y evolución del contrato
+
+- **Versionado:** las rutas se versionan por prefijo; los cambios incompatibles requieren una ruta nueva.
+- **Cambios aditivos:** agregar campos opcionales a request o response no rompe consumidores; los clientes ignoran campos desconocidos.
+- **Estados de moderación:** `approved` es el estado de publicación vigente; `pending` se mantiene por compatibilidad con datos previos y `rejected` es terminal.
+- **Eventos:** los payloads de `review-events` evolucionan de forma aditiva; los consumidores toleran campos nuevos y descartan mensajes malformados.
+- **Errores:** `ProblemDetail` y los códigos documentados son parte del contrato.
+- **Persistencia:** el esquema se mantiene con `ddl-auto=update`; todo cambio de columna debe ser retrocompatible.
+- **Deprecación:** un campo o endpoint obsoleto se mantiene al menos un ciclo de release y se anuncia en esta sección antes de retirarse.
+
+---
+
+## 13. Referencias
+
+- [`services/review-service/src/main/resources/application.properties`](../../services/review-service/src/main/resources/application.properties): configuración del servicio.
+- [`services/gateway/src/main/java/com/latiendita/gateway/security/SecurityConfig.java`](../../services/gateway/src/main/java/com/latiendita/gateway/security/SecurityConfig.java): política de autorización del borde.
+- [`services/gateway/src/main/resources/application.properties`](../../services/gateway/src/main/resources/application.properties): rutas del gateway.
+- [`runtime/docker/compose.yaml`](../../runtime/docker/compose.yaml): definición del runtime local.
+- [`docs/microservicios/`](.): documentación del resto de los servicios.

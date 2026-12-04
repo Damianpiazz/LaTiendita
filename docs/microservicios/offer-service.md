@@ -17,15 +17,15 @@ Define y publica las **promociones y beneficios** de la plataforma: descuentos p
 
 Todas las rutas son relativas a la raíz del servicio (ej. `http://offerService:8080`).
 
-> **Nota:** Propuesta de contrato; aún no implementado. El servicio es un scaffold (solo `OfferServiceApplication` y su test): los endpoints, entidades y eventos de este documento definen lo que debería implementarse para cumplir el wireframe.
+> **Contrato implementado.** El servicio persiste promociones, beneficios y usos de cupón en PostgreSQL, evalúa ofertas en memoria a partir del request, publica `PROMOTION_CHANGED` vía outbox y registra el uso de cupones a partir de `ORDER_CREATED`.
 
 La identidad llega propagada por el gateway en los headers `X-User-Id` (claim `sub`), `X-User-Email` y `X-User-Roles`; toda petición incluye además `X-Correlation-Id`.
 
 | Método | Ruta | Descripción | Request | Response | Auth |
 |---|---|---|---|---|---|
-| `GET` | `/actuator/health` | Health check para probes de Kubernetes | — | `200` `{ status }` | No |
-| `GET` | `/api/benefits` | Tarjetas de "Benefits" activas (Home y pies de página) | — | `200` `List<BenefitDto>` | No |
-| `GET` | `/api/promotions/active` | Promociones vigentes (precios promocionados y destacados) | — | `200` `List<PromotionDto>` | No |
+| `GET` | `/actuator/health` | Estado del servicio y de sus dependencias críticas (`readiness` incluye `db`) | — | `200` `{ status }` | No |
+| `GET` | `/api/benefits` | Beneficios activos que alimentan las tarjetas del sitio | — | `200` `List<BenefitDto>` | Sí |
+| `GET` | `/api/promotions/active` | Promociones vigentes (precios promocionados y destacados) | — | `200` `List<PromotionDto>` | Sí |
 | `POST` | `/api/promotions/evaluate` | Evalúa qué promociones aplican a un carrito o pedido | `EvaluateRequest` | `200` EvaluationDto | Sí |
 | `GET` | `/api/coupons/{code}` | Valida un cupón (existencia, vigencia y usos) | — | `200` CouponDto | Sí |
 | `GET` | `/api/admin/promotions` | Listado de promociones para el panel admin | — (query params) | `200` `Page<PromotionDto>` | Sí (admin) |
@@ -33,7 +33,7 @@ La identidad llega propagada por el gateway en los headers `X-User-Id` (claim `s
 | `PUT` | `/api/admin/promotions/{id}` | Actualiza una promoción | `UpdatePromotionRequest` | `200` PromotionDto | Sí (admin) |
 | `DELETE` | `/api/admin/promotions/{id}` | Desactiva o elimina una promoción | — | `204` | Sí (admin) |
 
-*Nota de integración:* el gateway aún no expone `/api/promotions/**` ni `/api/benefits/**`; se deben agregar las rutas `Path=/api/promotions/**,/api/benefits/**` → `lb://offerService`, y las rutas bajo `/api/admin/promotions/**` deben exigir `hasRole("admin")` (hoy `anyRequest().authenticated()` sólo autentica).
+El gateway expone `/api/promotions/**`, `/api/benefits/**`, `/api/coupons/**` y `/api/admin/promotions/**` hacia `lb://offerService`. Las rutas de administración exigen `hasRole("admin")`; el resto exige autenticación.
 
 ---
 
@@ -97,7 +97,7 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 | `title` | `varchar(120)` | ❌ | ❌ | ❌ | Título de la tarjeta |
 | `description` | `varchar(255)` | ❌ | ❌ | ❌ | Texto de la tarjeta |
 | `icon` | `varchar(50)` | ❌ | ❌ | ❌ | Icono del design system |
-| `sort_order` | `int` | ❌ | ❌ | ❌ | Orden de aparición (1-4 en el wireframe) |
+| `sort_order` | `int` | ❌ | ❌ | ❌ | Orden de aparición (1-4) |
 | `active` | `boolean` | ❌ | ❌ | ❌ | Tarjeta visible |
 | `created_at` | `timestamptz` | ❌ | ❌ | ❌ | Fecha de creación (auditoría) |
 | `updated_at` | `timestamptz` | ❌ | ❌ | ❌ | Fecha de modificación (auditoría) |
@@ -134,16 +134,16 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 
 ### 4.4 DTOs (contratos de API)
 
-> **Propuesto; aún no implementado.** Servicio *scaffold*: los campos se derivan de las entidades de §4.1 y de lo que exige el wireframe (§7). Sin `FREE_SHIPPING` en ningún DTO.
+Campos derivados de las entidades de §4.1 y de los casos de uso de §7. Sin `FREE_SHIPPING` en ningún DTO.
 
 | DTO | Uso | Campos | Origen / nota |
 |---|---|---|---|
 | `BenefitDto` | `GET /api/benefits` | `id`, `code`, `title`, `description`, `icon`, `sortOrder` | De `Benefit`; alimenta las tarjetas de Home y pies de página. `code` ∈ `SECURE_PAYMENTS`, `RETURNS`, `SUPPORT` |
 | `PromotionDto` | `GET /api/promotions/active`, `GET`/`POST`/`PUT /api/admin/promotions` | `id`, `code`, `name`, `type`, `scope`, `productId`, `categoryId`, `discountValue`, `minSubtotal`, `startsAt`, `endsAt`, `priority`, `stackable`, `active` | De `Promotion`; `type` ∈ `PERCENTAGE`, `FIXED_AMOUNT`, `FEATURED`; `productId`/`categoryId` numéricos |
 | `EvaluationDto` | `POST /api/promotions/evaluate` | `promotionId`, `type`, `discountValue`, `appliedAmount` + `eligible[]` con `targetId`, `discountValue` | Computado: resultado de la evaluación que consumen `product-service` y `order-service` (§1) |
-| `EvaluateRequest` | `POST /api/promotions/evaluate` | `items[]` con `productId`, `categoryId`, `quantity`, `unitPrice` + `subtotal` | Propuesto: espejo de lo que `order-service` envía al crear el pedido |
+| `EvaluateRequest` | `POST /api/promotions/evaluate` | `items[]` con `productId`, `categoryId`, `quantity`, `unitPrice` + `subtotal` | Espejo de lo que `order-service` envía al crear el pedido |
 | `CouponDto` | `GET /api/coupons/{code}` | `code`, `promotionId`, `valid`, `discountValue`, `minSubtotal`, `startsAt`, `endsAt`, `usageCount` | Valida existencia, vigencia y usos (§2) |
-| `CreatePromotionRequest` / `UpdatePromotionRequest` | `POST`/`PUT /api/admin/promotions` | Campos editables de `Promotion` (sin `id` ni auditoría) | Propuesto, acorde a las reglas de §4.3 |
+| `CreatePromotionRequest` / `UpdatePromotionRequest` | `POST`/`PUT /api/admin/promotions` | Campos editables de `Promotion` (sin `id` ni auditoría) | Acorde a las reglas de §4.3 |
 
 ---
 
@@ -167,20 +167,9 @@ No hay `JWT_SECRET`: el gateway valida el JWT (firma HS256 e issuer de Authorize
 
 *Registro:* `spring.application.name=offerService` (Eureka).
 
-### 5.2 Spring profiles
+### 5.2 Perfiles y overrides
 
-| Profile | Uso |
-|---|---|
-| `local` | Desarrollo con `docker compose` |
-| `test` | Tests automatizados (Testcontainers) |
-| `k8s` | Despliegue en Kubernetes |
-
-### 5.3 Recursos Kubernetes (orientativo)
-
-| Recurso | Request | Limit | Notas |
-|---|---|---|---|
-| CPU | `250m` | `1000m` | — |
-| Memoria | `512Mi` | `768Mi` | JVM con `-XX:MaxRAMPercentage=75` |
+El servicio no declara perfiles Spring propios: la variación por entorno se resuelve con variables de entorno y con los valores por defecto de `application.properties`. El seeder valida `seeder.allowed-profiles` (`dev,test,local`) y está deshabilitado por defecto (`SEEDER_ENABLED=false`). No se versionan archivos de perfil ni secretos.
 
 ---
 
@@ -190,15 +179,16 @@ No hay `JWT_SECRET`: el gateway valida el JWT (firma HS256 e issuer de Authorize
 
 | Servicio | Para qué | Protocolo | Fallback si cae | Crítica |
 |---|---|---|---|---|
-| `gateway` | Enruta `/api/promotions/**` y `/api/benefits/**`, valida el JWT, inyecta `X-User-Id`/`X-User-Email`/`X-User-Roles` y propaga `X-Correlation-Id` | HTTP/REST (upstream; este servicio no lo llama) | El servicio no está expuesto fuera del gateway | ✅ Sí |
-| `product-service` | Obtener precio base y categoría cuando la evaluación no los trae en el request | HTTP/REST (`PRODUCT_SERVICE_BASE_URL`, por defecto `http://localhost:8080`) | Evaluar sólo con los datos enviados en el request | ❌ No |
+| `gateway` | Enruta `/api/promotions/**`, `/api/benefits/**`, `/api/coupons/**` y `/api/admin/promotions/**`, valida el JWT, inyecta `X-User-Id`/`X-User-Email`/`X-User-Roles` y propaga `X-Correlation-Id` | HTTP/REST (upstream; este servicio no lo llama) | El servicio no está expuesto fuera del gateway | ✅ Sí |
+
+No hay llamadas HTTP salientes: la evaluación de ofertas se resuelve con `items[]`, `subtotal` y la vigencia almacenada. Las referencias `product_id`/`category_id` son identificadores del catálogo que envía el consumidor; `PRODUCT_SERVICE_BASE_URL` existe en la configuración pero no se usa actualmente.
 
 ### 6.2 Dependencias externas
 
 | Dependencia | Tipo | Para qué | Crítica | Comportamiento si cae |
 |---|---|---|---|---|
 | PostgreSQL | Base de datos | Persistencia principal | ✅ Sí | `503`, readiness en `DOWN` |
-| Authorizer | Terceros (IdP) | Emite el JWT que el gateway valida (firma/issuer) y los roles `admin`/`cliente` | ❌ No | El gateway ya validó el token; siguen las rutas públicas de beneficios y promociones |
+| Authorizer | Terceros (IdP) | Emite el JWT que el gateway valida (firma/issuer) y los roles `admin`/`cliente` | ❌ No | El gateway ya validó el token; el servicio sigue operando para peticiones autenticadas |
 | Kafka | Mensajería | Publicación de `promotion-events` (outbox) y consumo de `order-events` | ❌ No | Los eventos quedan en el outbox y el relay los reintenta al volver; la evaluación por API sigue funcionando |
 | Eureka | Registro de servicios | Descubrimiento para el gateway (`spring.application.name=offerService`) | ❌ No | `EUREKA_ENABLED=false` para operar sin registro |
 
@@ -207,20 +197,109 @@ No hay `JWT_SECRET`: el gateway valida el JWT (firma HS256 e issuer de Authorize
 | Evento | Dirección | Trigger | Payload |
 |---|---|---|---|
 | `PROMOTION_CHANGED` | Publica (topic `promotion-events`, vía outbox) | Alta, modificación o baja de una promoción | `{ promotionId, type, scope, targetId, active, occurredAt }` |
-| `ORDER_CREATED` | Consume (topic `order-events`, grupo `offer-service`) | Pedido creado con cupón aplicado → registra el uso en `coupon_usages` | `{ orderId, orderNumber, customerId, total, occurredAt }` |
+| `ORDER_CREATED` | Consume (topic `order-events`, grupo `offer-service`) | Pedido creado con cupón aplicado → registra el uso en `coupon_usages` | `{ orderId, orderNumber, customerId, total, couponCode, occurredAt }` |
 
-> El canje de cupones queda pendiente hasta que `order-service` agregue `couponCode` al payload de `ORDER_CREATED` (hoy no lo incluye).
+`order-service` incluye `couponCode` en `ORDER_CREATED`. Cuando llega un código válido, el uso se registra de forma idempotente por `(promotion_id, order_id)`; un evento sin `couponCode` o con un código desconocido se ignora con log.
 
 ---
 
-## 7. Cobertura del wireframe
+## 7. Casos de uso y flujos
 
-Fuente: `docs/OpenPencil/LaTiendita.fig`, página "WireFrame".
+| Caso de uso | Flujo | Endpoints / eventos |
+|---|---|---|
+| Consultar beneficios | Devuelve los beneficios activos ordenados por `sortOrder` | `GET /api/benefits` |
+| Consultar promociones vigentes | Lista las promociones activas cuya ventana incluye el instante actual | `GET /api/promotions/active` |
+| Evaluar ofertas | Filtra por vigencia, alcance (`PRODUCT`/`CATEGORY`/`ORDER`) y subtotal mínimo; ordena por prioridad y fecha de inicio, resuelve el ganador por target y aplica la regla de apilamiento | `POST /api/promotions/evaluate` |
+| Validar un cupón | Verifica existencia, vigencia, estado activo, tipo distinto de `FEATURED` y devuelve el conteo de usos | `GET /api/coupons/{code}` |
+| Crear una promoción | Valida código único y ventana temporal; persiste y publica el cambio | `POST /api/admin/promotions` → `PROMOTION_CHANGED` |
+| Editar una promoción | Actualiza los campos editables, revalida código y ventana, y publica el cambio | `PUT /api/admin/promotions/{id}` → `PROMOTION_CHANGED` |
+| Desactivar una promoción | Marca `active=false` sin borrar el registro y publica el cambio | `DELETE /api/admin/promotions/{id}` → `PROMOTION_CHANGED` |
+| Registrar el uso de un cupón | Al recibir un pedido con `couponCode`, registra el uso una sola vez por pedido | Evento `ORDER_CREATED` |
 
-| Pantalla del wireframe | Endpoints / responsabilidades del servicio |
+---
+
+## 8. Seguridad
+
+El servicio se ejecuta detrás del API Gateway y no valida JWT por sí mismo. El gateway valida la firma HS256 y el `iss` de Authorizer, aplica las reglas de rol y reenvía la identidad en `X-User-Id`, `X-User-Email`, `X-User-Roles` y `X-Correlation-Id`. La política por ruta está en la columna **Auth** de §2.
+
+Controles aplicados:
+
+- **Autenticación en el borde:** todas las rutas de ofertas, beneficios y cupones exigen un token válido.
+- **Autorización administrativa:** `/api/admin/promotions/**` exige el rol `admin`, validado en el gateway.
+- **Datos de negocio:** no se persisten credenciales ni datos de pago; los cupones usan el `sub` del cliente como referencia, sin datos personales.
+- **Integridad de la evaluación:** la evaluación se resuelve en el servidor con la vigencia y las reglas persistidas; el cliente no puede imponer un descuento.
+- **Secretos:** las credenciales de base y de mensajería se inyectan por variables de entorno y no se versionan.
+
+---
+
+## 9. Observabilidad
+
+| Señal | Implementación |
 |---|---|
-| `Home` — sección "Benefits" | Catálogo de beneficios: `GET /api/benefits` (pagos seguros, devoluciones, soporte) |
-| Pie de `Product Detail`, `Cart`, `Checkout` y `Listings` | Reutiliza el mismo catálogo: `GET /api/benefits` |
-| `Home` / `Listings` — precios promocionados y sección "Featured" | Promociones `PERCENTAGE`, `FIXED_AMOUNT` y `FEATURED` vigentes: `GET /api/promotions/active`, `POST /api/promotions/evaluate` |
-| `Admin` — pantalla de ofertas | **Pantalla nueva**: no existe en el diseño actual. Si se propone, incluiría `GET`/`POST`/`PUT`/`DELETE /api/admin/promotions` (§2) |
-| `Admin` — Resumen, Productos, Categorías, Pedidos, Pagos, Clientes | Sin cobertura propuesta: el panel de ofertas no está en el wireframe y las demás pantallas no dependen de este servicio |
+| Health | `GET /actuator/health` con grupos `liveness` y `readiness`; `readiness` incluye `db` |
+| Métricas | `GET /actuator/prometheus` y `/actuator/metrics`; tag `service=offerService` |
+| Métricas de seeder | `seeder.rows`, `seeder.runs`, `seeder.duration`, `seeder.last.success` |
+| Trazas | Exportación OTLP (`OTLP_TRACING_ENDPOINT`); muestreo configurable (`TRACING_SAMPLING_PROBABILITY`, default `0.1`) |
+| Logs | Salida estructurada `logstash` a consola; nivel por `LOGGING_LEVEL_ROOT` |
+| Correlación | `X-Correlation-Id` aceptado y propagado (`CorrelationIdFilter`) |
+| Outbox | `outbox_events` con estado, intentos y último error; relay cada `1 s` (batch 50, máx. 10 intentos) |
+| Apagado | `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` |
+
+---
+
+## 10. Pruebas
+
+| Nivel | Herramienta | Cobertura |
+|---|---|---|
+| Unitarias | JUnit 5 + Mockito | Reglas de promociones (`PromotionServiceTest`), evaluación (`PromotionEvaluationServiceTest`), cupones (`CouponServiceTest`), consumo de pedidos (`OrderCreatedConsumerTest`), outbox (`OutboxRelayTest`) y generación de datos (`OfferDataGeneratorTest`) |
+| Integración | Spring Boot Test + Testcontainers | API completa (`OfferApiIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
+
+```powershell
+Set-Location services/offer-service
+.\mvnw.cmd test
+```
+
+Las pruebas de integración requieren Docker (Testcontainers). Si el daemon no está disponible, la verificación se limita a compilación y pruebas unitarias.
+
+---
+
+## 11. Operación local
+
+| Aspecto | Valor |
+|---|---|
+| Servicio en Compose | `offer-service` |
+| Puerto interno | `8080` (no se publica en el host) |
+| Base de datos | `offer` (cluster PostgreSQL compartido `latiendita`) |
+| Dependencias de runtime | PostgreSQL, Kafka, Eureka |
+| Ruta en el gateway | `/api/promotions/**`, `/api/benefits/**`, `/api/coupons/**` y `/api/admin/promotions/**` → `lb://offerService` |
+
+```powershell
+docker compose -f runtime/docker/compose.yaml up -d offer-service
+docker compose -f runtime/docker/compose.yaml logs -f offer-service
+curl http://localhost:8081/api/benefits -H "Authorization: Bearer <token>"
+```
+
+Los seeds locales se habilitan con `SEEDER_ENABLED=true` y sólo se ejecutan en los perfiles `dev`, `test` o `local`. Si Kafka no está disponible, los eventos quedan en el outbox y se publican al recuperarse.
+
+---
+
+## 12. Compatibilidad y evolución del contrato
+
+- **Versionado:** las rutas se versionan por prefijo; los cambios incompatibles requieren una ruta nueva.
+- **Enums:** `PromotionType` (`PERCENTAGE`, `FIXED_AMOUNT`, `FEATURED`) y `PromotionScope` (`PRODUCT`, `CATEGORY`, `ORDER`) pueden crecer; los consumidores deben ignorar valores desconocidos.
+- **Cambios aditivos:** agregar campos opcionales a request o response no rompe consumidores; los clientes ignoran campos desconocidos.
+- **Eventos:** los payloads de `promotion-events` y `order-events` evolucionan de forma aditiva; los consumidores descartan mensajes malformados.
+- **Errores:** `ProblemDetail` y los códigos documentados son parte del contrato.
+- **Persistencia:** el esquema se mantiene con `ddl-auto=update`; todo cambio de columna debe ser retrocompatible.
+- **Deprecación:** un campo o endpoint obsoleto se mantiene al menos un ciclo de release y se anuncia en esta sección antes de retirarse.
+
+---
+
+## 13. Referencias
+
+- [`services/offer-service/src/main/resources/application.properties`](../../services/offer-service/src/main/resources/application.properties): configuración del servicio.
+- [`services/offer-service/src/main/java/com/latiendita/offerService/promotion/PromotionEvaluationService.java`](../../services/offer-service/src/main/java/com/latiendita/offerService/promotion/PromotionEvaluationService.java): reglas de evaluación.
+- [`services/gateway/src/main/resources/application.properties`](../../services/gateway/src/main/resources/application.properties): rutas del gateway.
+- [`services/gateway/src/main/java/com/latiendita/gateway/security/SecurityConfig.java`](../../services/gateway/src/main/java/com/latiendita/gateway/security/SecurityConfig.java): política de autorización del borde.
+- [`runtime/docker/compose.yaml`](../../runtime/docker/compose.yaml): definición del runtime local.
+- [`docs/microservicios/`](.): documentación del resto de los servicios.

@@ -6,19 +6,17 @@ Cotiza los envíos (costo y fecha estimada de entrega), administra las direccion
 
 No le pertenece: procesar pagos (`payment-service`), calcular el total del pedido o cambiar su estado por sí solo (`order-service`, salvo el efecto del despacho vía evento), ni administrar el carrito o el catálogo.
 
-> **Estado del servicio:** *scaffold*. Solo existe `ShipmentServiceApplication` y sus tests; no hay controllers, entidades ni configuración de base de datos. Las secciones 2 a 6 son una **propuesta de contrato** diseñada para cumplir el wireframe.
+> **Contrato implementado.** El servicio persiste envíos y direcciones en PostgreSQL, cotiza con tarifa plana, expone la API de checkout y despacho, consume eventos de pago y cancelación, y publica eventos de envío vía outbox.
 
 ---
 
 ## 2. Endpoints
 
-> **Propuesta de contrato; aún no implementado.**
-
-Todas las rutas son relativas a la raíz del servicio (ej. `http://shipmentService:8080`) y se publicarán a través del gateway bajo `/api/shipments/**` (ruta de gateway a agregar).
+Todas las rutas son relativas a la raíz del servicio (ej. `http://shipmentService:8080`) y se publican a través del gateway bajo `/api/shipments/**`.
 
 | Método | Ruta | Descripción | Request | Response | Auth |
 |---|---|---|---|---|---|
-| `GET` | `/actuator/health` | Health check para probes de Kubernetes | — | `200` `{ status }` | No |
+| `GET` | `/actuator/health` | Estado del servicio y de sus dependencias críticas (`readiness` incluye `db`) | — | `200` `{ status }` | No |
 | `POST` | `/api/shipments/quote` | Cotiza el envío para un subtotal: costo, si es gratis y ventana estimada de entrega | `QuoteRequest` `{ subtotal }` | `200` QuoteResponse | Sí |
 | `POST` | `/api/shipments/addresses` | Guarda una dirección de entrega (checkbox "Guardar esta dirección para futuras compras") | `CreateAddressRequest` | `201` AddressResponse | Sí |
 | `GET` | `/api/shipments/addresses` | Lista las direcciones guardadas del cliente | — | `200` AddressResponse[] | Sí |
@@ -27,22 +25,24 @@ Todas las rutas son relativas a la raíz del servicio (ej. `http://shipmentServi
 | `POST` | `/api/shipments` | Registra el envío de un pedido (paso "Continuar al pago" del checkout) | `CreateShipmentRequest` `{ orderId, addressId?, address?, shippingCost, currency, estimatedFrom, estimatedTo }` | `201` ShipmentResponse (+ header `Location`) | Sí |
 | `GET` | `/api/shipments/{id}` | Obtiene un envío por su ID | — | `200` ShipmentResponse | Sí |
 | `GET` | `/api/shipments/order/{orderId}` | Envío asociado a un pedido | — | `200` ShipmentResponse | Sí |
-| `GET` | `/api/shipments` | Lista de envíos (admin; filtros `status`, `page`, `size`, `sort`) | query | `200` Page&lt;ShipmentResponse&gt; | Sí (admin) |
-| `GET` | `/api/shipments/pending-dispatch` | KPI de "pendientes de despacho" | — | `200` `{ count }` | Sí (admin) |
-| `POST` | `/api/shipments/{id}/dispatch` | Acción de despacho: marca el envío como despachado (`Enviado`) | — | `200` ShipmentResponse | Sí (admin) |
+| `GET` | `/api/shipments` | Lista de envíos con filtro opcional por `status` y paginación | query | `200` Page&lt;ShipmentResponse&gt; | Sí |
+| `GET` | `/api/shipments/pending-dispatch` | Conteo de envíos pendientes de despacho | — | `200` `{ count }` | Sí |
+| `POST` | `/api/shipments/{id}/dispatch` | Acción de despacho: marca el envío como despachado (`DISPATCHED`) y publica `SHIPMENT_DISPATCHED` | — | `200` ShipmentResponse | Sí |
+| `POST` | `/api/shipments/{id}/deliver` | Marca el envío como entregado (`DELIVERED`) y publica `SHIPMENT_DELIVERED` | — | `200` ShipmentResponse | Sí |
 
 Notas de identidad y trazabilidad:
 
-- El gateway valida el JWT (Authorizer) y propaga `X-User-Id`, `X-User-Email` y `X-User-Roles`; el servicio leerá la identidad con el patrón `CurrentUser` (sin `X-User-Id` → `401`). El rol `admin` se lee de `X-User-Roles` (propuesto: ningún servicio valida roles hoy; el header ya está propagado).
-- `X-Correlation-Id` se propagará de punta a punta (mismo patrón `CorrelationIdFilter` + `CorrelationIdInterceptor` que el resto de los servicios).
+- El gateway valida el JWT (Authorizer) y propaga `X-User-Id`, `X-User-Email` y `X-User-Roles`; el servicio lee la identidad con `CurrentUser` (sin `X-User-Id` → `401`). La pertenencia se valida para direcciones y envíos del cliente.
+- `X-Correlation-Id` se propaga de punta a punta con `CorrelationIdFilter`.
 
 Flujo del checkout (paso "Envío"):
 
-1. El frontend llama a `POST /api/shipments/quote`; el servicio responde el costo fijo (`2.499`) y la ventana estimada (3–5 días hábiles) que se muestra en "Llega en 3–5 días hábiles a tu puerta".
+1. El frontend llama a `POST /api/shipments/quote`; el servicio responde el costo fijo (`2.499`) y la ventana estimada (3–5 días hábiles) que se muestra al cliente.
 2. El cliente completa el formulario de dirección; si marca la casilla, se persiste con `POST /api/shipments/addresses`.
-3. Al "Continuar al pago", `POST /api/shipments` registra el envío del pedido con la dirección elegida (snapshot), el costo cotizado y la ventana estimada, en estado `AWAITING_PAYMENT`.
-4. Cuando el pago se aprueba (`PAYMENT_APPROVED` desde `payment-service`), el envío pasa a `PENDING_DISPATCH` (alimenta el KPI "pendientes de despacho").
+3. Al "Continuar al pago", `POST /api/shipments` registra el envío del pedido con la dirección elegida (snapshot), el costo cotizado y la ventana estimada, en estado `AWAITING_PAYMENT`. El servicio exige que el pedido exista y esté `PENDING` en `order-service`.
+4. Cuando el pago se aprueba (`PAYMENT_APPROVED` desde `payment-service`), el envío pasa a `PENDING_DISPATCH` (alimenta el conteo de pendientes de despacho).
 5. El admin despacha con `POST /api/shipments/{id}/dispatch`: el envío pasa a `DISPATCHED` y se publica `SHIPMENT_DISPATCHED` (outbox) para que `order-service` pase el pedido de `PAID` a `SHIPPED`.
+6. La entrega se confirma con `POST /api/shipments/{id}/deliver`: el envío pasa a `DELIVERED` y se publica `SHIPMENT_DELIVERED`.
 
 ---
 
@@ -66,15 +66,13 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 | `403` | Forbidden | Dirección o envío perteneciente a otro usuario | `No tiene permiso sobre la dirección 7` |
 | `404` | Not Found | Envío, dirección o pedido inexistente | `Envío no encontrado con id 12` |
 | `409` | Conflict | Envío ya registrado para el pedido, transición inválida o carrera de concurrencia | `Ya existe un envío para el pedido 42` / `No se puede despachar un envío en estado AWAITING_PAYMENT` |
-| `422` | Unprocessable | Entidad válida pero no procesable | *(sin uso previsto)* |
+| `422` | Unprocessable | Entidad válida pero no procesable | *(sin uso actual)* |
 | `500` | Internal Error | Fallo inesperado | `Unexpected error` |
-| `503` | Service Unavailable | `order-service` caído (circuito abierto) al validar el pedido | `El servicio de pedidos no está disponible` |
+| `503` | Service Unavailable | `order-service` no responde o devuelve un error al validar el pedido | `El servicio de pedidos no está disponible` |
 
 ---
 
 ## 4. Modelo de datos (Entidad)
-
-> **Propuesto; aún no implementado.**
 
 ### 4.1 Entidades
 
@@ -94,7 +92,7 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 | `city` | `varchar(100)` | ❌ | ❌ | ❌ | Snapshot de la ciudad |
 | `province` | `varchar(100)` | ❌ | ❌ | ❌ | Snapshot de la provincia |
 | `postal_code` | `varchar(10)` | ❌ | ❌ | ❌ | Snapshot del código postal |
-| `references` | `varchar(200)` | ❌ | ✅ | ❌ | Referencias del lugar (opcional) |
+| `references` | `varchar(200)` | ❌ | ✅ | ❌ | Referencias del lugar (opcional); se mapea a la columna `reference_notes` porque `references` es palabra reservada en PostgreSQL |
 | `estimated_from` | `date` | ❌ | ❌ | ❌ | Inicio de la ventana (3 días hábiles) |
 | `estimated_to` | `date` | ❌ | ❌ | ❌ | Fin de la ventana (5 días hábiles) |
 | `dispatched_at` | `timestamptz` | ❌ | ✅ | ❌ | Momento del despacho |
@@ -115,7 +113,7 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 | `city` | `varchar(100)` | ❌ | ❌ | ❌ | Ciudad |
 | `province` | `varchar(100)` | ❌ | ❌ | ❌ | Provincia |
 | `postal_code` | `varchar(10)` | ❌ | ❌ | ❌ | Código postal |
-| `references` | `varchar(200)` | ❌ | ✅ | ❌ | Referencias (opcional) |
+| `references` | `varchar(200)` | ❌ | ✅ | ❌ | Referencias (opcional); se mapea a `reference_notes` por ser palabra reservada en PostgreSQL |
 | `is_default` | `boolean` | ❌ | ❌ | ❌ | Dirección por defecto del cliente |
 | `created_at` | `timestamptz` | ❌ | ❌ | ❌ | Fecha de creación (auditoría) |
 | `updated_at` | `timestamptz` | ❌ | ❌ | ❌ | Fecha de modificación (auditoría) |
@@ -146,22 +144,20 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 
 ### 4.4 DTOs (contratos de API)
 
-> **Propuesto; aún no implementado.** Servicio *scaffold*: los campos se derivan de las entidades de §4.1 y de lo que exige el wireframe (§7). Tarifa plana: sin `freeShipping` en ningún DTO.
+Campos derivados de las entidades de §4.1 y de los casos de uso de §7. Tarifa plana: sin `freeShipping` en ningún DTO.
 
 | DTO | Uso | Campos | Origen / nota |
 |---|---|---|---|
 | `QuoteRequest` | `POST /api/shipments/quote` | `subtotal` | Explícito en §2. Hoy es informativo: no altera el costo (tarifa plana de `2.499`) |
-| `QuoteResponse` | `POST /api/shipments/quote` | `shippingCost`, `currency`, `estimatedFrom`, `estimatedTo` | Alimenta la fila "Envío a domicilio" y la ventana de 3–5 días (§7) |
+| `QuoteResponse` | `POST /api/shipments/quote` | `shippingCost`, `currency`, `estimatedFrom`, `estimatedTo` | Alimenta la fila de envío y la ventana de 3–5 días hábiles (§7) |
 | `AddressResponse` | `GET`/`POST`/`PUT /api/shipments/addresses` | `id`, `recipientName`, `phone`, `addressLine`, `city`, `province`, `postalCode`, `references`, `isDefault` | De `DeliveryAddress` (`delivery_addresses` es la fuente única); `id` se omite en el request |
-| `CreateAddressRequest` / `UpdateAddressRequest` | `POST`/`PUT /api/shipments/addresses` | `recipientName`, `phone`, `addressLine`, `city`, `province`, `postalCode`, `references`, `isDefault` | Igual proyección que `AddressResponse`, sin `id`. Corresponde al formulario del checkout (§7) |
+| `CreateAddressRequest` / `UpdateAddressRequest` | `POST`/`PUT /api/shipments/addresses` | `recipientName`, `phone`, `addressLine`, `city`, `province`, `postalCode`, `references`, `isDefault` | Igual proyección que `AddressResponse`, sin `id`. Corresponde al formulario de dirección del checkout |
 | `CreateShipmentRequest` | `POST /api/shipments` | `orderId`, `addressId?`, `address?`, `shippingCost`, `currency`, `estimatedFrom`, `estimatedTo` | Explícito en §2; `address` se usa cuando no hay `addressId` guardada |
 | `ShipmentResponse` | `POST /api/shipments`, `GET /api/shipments[/{id}\|/order/{orderId}]`, `POST /{id}/dispatch` | `id`, `orderId`, `status`, `shippingCost`, `currency`, `recipientName`, `phone`, `addressLine`, `city`, `province`, `postalCode`, `references`, `estimatedFrom`, `estimatedTo`, `dispatchedAt`, `deliveredAt` | De `Shipment`; conserva el snapshot de dirección. Se omite `version` (auditoría interna) |
 
 ---
 
 ## 5. Configuración
-
-> **Propuesto; aún no implementado.** Hoy `application.properties` solo contiene `spring.application.name=shipmentService`.
 
 ### 5.1 Variables de entorno
 
@@ -172,46 +168,37 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 | `SPRING_DATASOURCE_USERNAME` | Usuario de la base de datos | ✅ | — | `shipment` |
 | `SPRING_DATASOURCE_PASSWORD` | Password de la base de datos | ✅ | — | *(secret)* |
 | `KAFKA_BOOTSTRAP_SERVERS` | Brokers de Kafka (outbox + listeners) | ❌ | `localhost:9092` | `kafka:9092` |
-| `ORDER_SERVICE_BASE_URL` | URL base de `order-service` | ❌ | `http://localhost:8080` | `http://orderService:8080` |
+| `KAFKA_CONSUMER_GROUP_ID` | Grupo consumidor de los listeners | ❌ | `shipment-service` | `shipment-service` |
+| `ORDER_SERVICE_BASE_URL` | URL base de `order-service` | ❌ | `http://localhost:8080` | `http://order-service:8080` |
+| `HTTP_CLIENT_CONNECT_TIMEOUT_MS` | Timeout de conexión hacia `order-service` | ❌ | `2000` | `2000` |
+| `HTTP_CLIENT_READ_TIMEOUT_MS` | Timeout de lectura hacia `order-service` | ❌ | `3000` | `3000` |
 | `SHIPMENT_FLAT_RATE` | Costo fijo de envío | ❌ | `2499` | `2499` |
 | `SHIPMENT_ETA_MIN_BUSINESS_DAYS` | Mínimo de días hábiles de entrega | ❌ | `3` | `3` |
 | `SHIPMENT_ETA_MAX_BUSINESS_DAYS` | Máximo de días hábiles de entrega | ❌ | `5` | `5` |
 | `SHIPMENT_DEFAULT_CURRENCY` | Moneda del costo de envío | ❌ | `ARS` | `ARS` |
 | `OUTBOX_RELAY_POLL_INTERVAL_MS` / `OUTBOX_RELAY_BATCH_SIZE` / `OUTBOX_RELAY_MAX_ATTEMPTS` | Relay del outbox → Kafka | ❌ | `1000` / `50` / `10` | `1000` |
-| `RESILIENCE_MAX_ATTEMPTS`, `RESILIENCE_FAILURE_RATE_THRESHOLD`, … | Circuit breaker y retry hacia `order-service` | ❌ | `3`, `50`, … | *(ver `ResilienceProperties`)* |
 | `EUREKA_URL` / `EUREKA_ENABLED` | Registro en Eureka (`spring.application.name=shipmentService`) | ❌ | `http://localhost:8761/eureka` / `true` | — |
 | `LOGGING_LEVEL_ROOT` | Nivel de log | ❌ | `INFO` | `INFO` |
 
 Nota: no requiere `JWT_SECRET`; la validación del token la hace el gateway (patrón del repo).
 
-### 5.2 Spring profiles
+### 5.2 Perfiles y overrides
 
-| Profile | Uso |
-|---|---|
-| `local` | Desarrollo con `docker compose` |
-| `test` | Tests automatizados (Testcontainers) |
-| `k8s` | Despliegue en Kubernetes |
-
-### 5.3 Recursos Kubernetes (orientativo)
-
-| Recurso | Request | Limit | Notas |
-|---|---|---|---|
-| CPU | `250m` | `1000m` | — |
-| Memoria | `512Mi` | `768Mi` | JVM con `-XX:MaxRAMPercentage=75` |
+El servicio no declara perfiles Spring propios: la variación por entorno se resuelve con variables de entorno y con los valores por defecto de `application.properties`. El seeder valida `seeder.allowed-profiles` (`dev,test,local`) y está deshabilitado por defecto (`SEEDER_ENABLED=false`). No se versionan archivos de perfil ni secretos.
 
 ---
 
 ## 6. Dependencias
 
-> **Propuesto; aún no implementado.**
-
 ### 6.1 Dependencias internas (otros microservicios)
 
 | Servicio | Para qué | Protocolo | Fallback si cae | Crítica |
 |---|---|---|---|---|
-| `order-service` | Validar que el pedido existe y está `PENDING` al registrar el envío (`OrderClient`, patrón de `payment-service`) | HTTP/REST (`ORDER_SERVICE_BASE_URL`) | Retry + circuit breaker Resilience4j → `503` | ✅ Sí |
+| `order-service` | Validar que el pedido existe y está `PENDING` al registrar el envío (`GET /api/orders/{orderId}`) | HTTP/REST (`ORDER_SERVICE_BASE_URL`) con timeouts de conexión y lectura | `503` (`OrderServiceUnavailableException`); `404` si el pedido no existe | ✅ Sí |
+| `payment-service` | Recibir `PAYMENT_APPROVED` para mover el envío a `PENDING_DISPATCH` | Kafka (`payment-events`) | El envío permanece en `AWAITING_PAYMENT` hasta que el evento llegue | ❌ No |
+| `order-service` | Recibir `ORDER_CANCELLED` para cancelar el envío si aún no fue despachado | Kafka (`order-events`) | El envío conserva su estado; la cancelación se resuelve manualmente | ❌ No |
 
-**Decisión sobre las direcciones (definitiva):** `delivery_addresses` de **este servicio** es la única fuente de verdad de las direcciones de entrega; `customer-service` no almacena ni expone direcciones. Justificación: (1) la dirección de entrega es un dato logístico —de él dependen el costo, la ventana estimada y el despacho—; (2) `customer-service` es hoy un scaffold sin API, y bloquear el paso "Envío" del checkout detrás de un servicio no implementado no es aceptable; (3) el envío de todos modos debe persistir su propio snapshot para no reescribir el historial cuando la dirección cambie o se borre.
+**Decisión sobre las direcciones:** `delivery_addresses` de este servicio es la única fuente de verdad de las direcciones de entrega; `customer-service` no almacena ni expone direcciones. La dirección de entrega es un dato logístico del que dependen el costo, la ventana estimada y el despacho; además, el envío conserva su propio snapshot para no reescribir el historial cuando la dirección guardada cambie o se borre.
 
 ### 6.2 Dependencias externas
 
@@ -219,6 +206,7 @@ Nota: no requiere `JWT_SECRET`; la validación del token la hace el gateway (pat
 |---|---|---|---|---|
 | PostgreSQL | Base de datos | Persistencia de `shipments` y `delivery_addresses` | ✅ Sí | `503`, readiness en `DOWN` |
 | Kafka | Mensajería | Eventos de dominio (vía outbox transaccional) + consumo de `payment-events`/`order-events` | ❌ No | El outbox retiene eventos y el relay los reintenta al volver; los listeners reintentan mensajes |
+| Eureka | Registro de servicios | Descubrimiento para el gateway (`spring.application.name=shipmentService`) | ❌ No | `EUREKA_ENABLED=false` para operar sin registro |
 
 ### 6.3 Eventos publicados/consumidos
 
@@ -226,27 +214,117 @@ Publicados en `shipment-events` con key `orderId`, mediante outbox transaccional
 
 | Evento | Dirección | Trigger | Payload |
 |---|---|---|---|
-| `PAYMENT_APPROVED` | Consume | Pago aprobado (topic `payment-events`, desde `payment-service`) | Envío → `PENDING_DISPATCH` (o lo crea) — `{ paymentId, orderId, customerId, amount, … }` |
-| `ORDER_CANCELLED` | Consume | Pedido cancelado (topic `order-events`, desde `order-service`) | Envío → `CANCELLED` — `{ orderId, orderNumber, customerId, reason, refundRequired, occurredAt }` |
-| `SHIPMENT_DISPATCHED` | Publica | Acción de despacho (`POST /api/shipments/{id}/dispatch`) | `{ type, shipmentId, orderId, customerId, dispatchedAt, estimatedTo, occurredAt }` — consumidor propuesto en `order-service`: `PAID` → `SHIPPED` |
-| `SHIPMENT_DELIVERED` | Publica | Confirmación de entrega | `{ type, shipmentId, orderId, customerId, deliveredAt, occurredAt }` |
+| `PAYMENT_APPROVED` | Consume (topic `payment-events`) | Pago aprobado (`payment-service`) | Envío → `PENDING_DISPATCH` (o lo crea) — `{ paymentId, orderId, customerId, amount, currency, … }` |
+| `ORDER_CANCELLED` | Consume (topic `order-events`) | Pedido cancelado (`order-service`) | Envío → `CANCELLED` si estaba `AWAITING_PAYMENT` o `PENDING_DISPATCH` — `{ orderId, orderNumber, customerId, reason, refundRequired, occurredAt }` |
+| `SHIPMENT_DISPATCHED` | Publica | Acción de despacho (`POST /api/shipments/{id}/dispatch`) | `{ type, shipmentId, orderId, customerId, dispatchedAt, estimatedTo, occurredAt }`; `order-service` lo consume y pasa el pedido `PAID` → `SHIPPED` |
+| `SHIPMENT_DELIVERED` | Publica | Confirmación de entrega (`POST /api/shipments/{id}/deliver`) | `{ type, shipmentId, orderId, customerId, deliveredAt, occurredAt }` |
 | `SHIPMENT_CANCELLED` | Publica | Cancelación de envío | `{ type, shipmentId, orderId, customerId, occurredAt }` |
 
 ---
 
-## 7. Cobertura del wireframe
+## 7. Casos de uso y flujos
 
-| Pantalla del wireframe | Endpoints / responsabilidades del servicio |
+| Caso de uso | Flujo | Endpoints / eventos |
+|---|---|---|
+| Cotizar el envío | Devuelve la tarifa plana, la moneda y la ventana estimada de 3–5 días hábiles desde hoy (sábados y domingos excluidos) | `POST /api/shipments/quote` |
+| Guardar una dirección | Persiste una dirección del cliente; puede marcarse como predeterminada | `POST /api/shipments/addresses` |
+| Consultar direcciones | Lista las direcciones del cliente autenticado, de la más reciente a la más antigua | `GET /api/shipments/addresses` |
+| Editar o eliminar una dirección | Valida pertenencia antes de modificar o borrar | `PUT`/`DELETE /api/shipments/addresses/{id}` |
+| Registrar el envío | Valida pedido `PENDING` en `order-service`, congela el snapshot de dirección y crea el envío en `AWAITING_PAYMENT` | `POST /api/shipments` |
+| Consultar un envío | Devuelve un envío por ID o por pedido, validando pertenencia | `GET /api/shipments/{id}`, `GET /api/shipments/order/{orderId}` |
+| Confirmar el pago | `PAYMENT_APPROVED` mueve el envío a `PENDING_DISPATCH`; si no existe, lo crea con la dirección predeterminada | Evento `PAYMENT_APPROVED` |
+| Panel de envíos | Listado paginado con filtro por estado y conteo de pendientes de despacho | `GET /api/shipments`, `GET /api/shipments/pending-dispatch` |
+| Despachar | Sólo desde `PENDING_DISPATCH`; idempotente si ya está `DISPATCHED`; publica el evento | `POST /api/shipments/{id}/dispatch` → `SHIPMENT_DISPATCHED` |
+| Confirmar la entrega | Sólo desde `DISPATCHED`; idempotente si ya está `DELIVERED`; publica el evento | `POST /api/shipments/{id}/deliver` → `SHIPMENT_DELIVERED` |
+| Cancelar por pedido | `ORDER_CANCELLED` cancela el envío si todavía no fue despachado y publica el evento | Evento `ORDER_CANCELLED` → `SHIPMENT_CANCELLED` |
+
+---
+
+## 8. Seguridad
+
+El servicio se ejecuta detrás del API Gateway y no valida JWT por sí mismo. El gateway valida la firma HS256 y el `iss` de Authorizer, aplica las reglas de rol y reenvía la identidad en `X-User-Id`, `X-User-Email`, `X-User-Roles` y `X-Correlation-Id`.
+
+Controles aplicados:
+
+- **Identidad obligatoria:** una petición que omita `X-User-Id` se rechaza con `401` (`MissingGatewayHeaderException`).
+- **Propiedad de direcciones:** listar, editar o borrar una dirección exige que pertenezca al cliente autenticado; el acceso ajeno devuelve `403`.
+- **Propiedad de envíos:** las consultas de cliente (`GET /api/shipments/{id}` y `/order/{orderId}`) validan `customerId == X-User-Id`.
+- **Creación de envíos:** el `customerId` se toma siempre de la identidad, nunca del body.
+- **Autenticación administrativa:** el gateway exige autenticación para todo `/api/shipments/**`; el servicio no distingue el rol `admin` en el listado ni en el despacho. La restricción de rol para esas operaciones queda como limitación conocida del borde.
+- **Secretos:** las credenciales de base y de mensajería se inyectan por variables de entorno y no se versionan; no se requiere `JWT_SECRET`.
+
+---
+
+## 9. Observabilidad
+
+| Señal | Implementación |
 |---|---|
-| **Checkout "Envío"** (Checkout Shipping Wireframe) — método "Envío a domicilio", descripción "Llega en 3–5 días hábiles a tu puerta" y precio "$ 2.499" | `POST /api/shipments/quote` devuelve el costo de tarifa plana (`2.499`) y la ventana de 3–5 días hábiles que alimenta la descripción y la fila "Envío a domicilio" del resumen |
-| **Checkout "Envío"** — formulario de dirección (nombre y apellido, teléfono, dirección, ciudad, provincia, código postal, referencias) y checkbox "Guardar esta dirección para futuras compras" | `POST /api/shipments/addresses` (con el checkbox marcado), `GET`/`PUT`/`DELETE /api/shipments/addresses` para reutilizar direcciones en compras futuras; `POST /api/shipments` registra el envío con la dirección elegida al continuar al pago |
-| **Checkout "Envío"** — resumen con fila "Envío a domicilio" y total | `QuoteResponse.shippingCost` se muestra en la fila; el total es responsabilidad del frontend/`order-service` (ver nota de integración abajo) |
-| **Admin Pedidos** — estado `Enviado` del pedido y acción de despacho | `POST /api/shipments/{id}/dispatch` marca el envío `DISPATCHED` y publica `SHIPMENT_DISPATCHED`; consumidor propuesto en `order-service` pasa el pedido `PAID` → `SHIPPED` (`Enviado`) |
-| **Admin Resumen** — KPI "Pedidos pendientes: 12 pendientes de despacho" | `GET /api/shipments/pending-dispatch` devuelve el conteo de envíos en `PENDING_DISPATCH` (pedidos pagados sin despachar) |
-| **Admin Pedidos** — listado y detalle de envíos | `GET /api/shipments` (filtros por estado, paginado) y `GET /api/shipments/{id}` |
+| Health | `GET /actuator/health` con grupos `liveness` y `readiness`; `readiness` incluye `db` |
+| Métricas | `GET /actuator/prometheus` y `/actuator/metrics`; tag `service=shipmentService` |
+| Métricas de seeder | `seeder.rows`, `seeder.runs`, `seeder.duration`, `seeder.last.success` |
+| Trazas | Exportación OTLP (`OTLP_TRACING_ENDPOINT`); muestreo configurable (`TRACING_SAMPLING_PROBABILITY`, default `0.1`) |
+| Logs | Salida estructurada `logstash` a consola; nivel por `LOGGING_LEVEL_ROOT` |
+| Correlación | `X-Correlation-Id` aceptado y propagado (`CorrelationIdFilter`) |
+| Outbox | `outbox_events` con estado, intentos y último error; relay cada `1 s` (batch 50, máx. 10 intentos) |
+| Integración | Timeouts acotados hacia `order-service` (`2 s` conexión, `3 s` lectura); un fallo se traduce en `503` |
+| Apagado | `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` |
 
-Notas de integración (gaps a resolver fuera de este servicio):
+---
 
-1. **Ruta de gateway:** agregar `Path=/api/shipments/**` hacia `lb://shipmentService` en `gateway/application.properties`.
-2. **Consumidor en `order-service`:** implementar el listener de `SHIPMENT_DISPATCHED` que pase `PAID` → `SHIPPED` (hoy solo existe `PaymentApprovedConsumer`).
-3. **Total del checkout:** `order-service` calcula `total` solo con los ítems y rechaza cualquier desvío (`TotalMismatchException`); para que el resumen incluya el costo de envío en el total cobrado, `CreateOrderRequest` deberá aceptar `shippingCost`. Es un cambio en `order-service`, fuera del alcance de este servicio.
+## 10. Pruebas
+
+| Nivel | Herramienta | Cobertura |
+|---|---|---|
+| Unitarias | JUnit 5 + Mockito | Reglas de envío y estados (`ShipmentServiceTest`), direcciones (`DeliveryAddressServiceTest`), cotización (`QuoteServiceTest`), consumidores (`PaymentApprovedConsumerTest`, `OrderCancelledConsumerTest`), payload de despacho (`ShipmentDispatchedPayloadTest`), outbox (`OutboxRelayTest`) y generación de datos (`ShipmentDataGeneratorTest`) |
+| Integración | Spring Boot Test + Testcontainers | API completa (`ShipmentApiIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
+
+```powershell
+Set-Location services/shipment-service
+.\mvnw.cmd test
+```
+
+Las pruebas de integración requieren Docker (Testcontainers). Si el daemon no está disponible, la verificación se limita a compilación y pruebas unitarias.
+
+---
+
+## 11. Operación local
+
+| Aspecto | Valor |
+|---|---|
+| Servicio en Compose | `shipment-service` |
+| Puerto interno | `8080` (no se publica en el host) |
+| Base de datos | `shipment` (cluster PostgreSQL compartido `latiendita`) |
+| Dependencias de runtime | PostgreSQL, Kafka, Eureka, `order-service` |
+| Ruta en el gateway | `/api/shipments/**` → `lb://shipmentService` |
+
+```powershell
+docker compose -f runtime/docker/compose.yaml up -d shipment-service
+docker compose -f runtime/docker/compose.yaml logs -f shipment-service
+curl http://localhost:8081/api/shipments/pending-dispatch -H "Authorization: Bearer <token>"
+```
+
+Los seeds locales se habilitan con `SEEDER_ENABLED=true` y sólo se ejecutan en los perfiles `dev`, `test` o `local`. Si Kafka no está disponible, los eventos quedan en el outbox y se publican al recuperarse.
+
+---
+
+## 12. Compatibilidad y evolución del contrato
+
+- **Versionado:** las rutas se versionan por prefijo; los cambios incompatibles requieren una ruta nueva.
+- **Estados:** `ShipmentStatus` puede crecer; los consumidores deben ignorar estados desconocidos en lugar de fallar.
+- **Cambios aditivos:** agregar campos opcionales a request o response no rompe consumidores; los clientes ignoran campos desconocidos.
+- **Eventos:** los payloads de `shipment-events`, `payment-events` y `order-events` evolucionan de forma aditiva; los consumidores descartan mensajes malformados.
+- **Snapshot de dirección:** el envío conserva una copia de la dirección; un cambio en `delivery_addresses` no altera envíos históricos.
+- **Errores:** `ProblemDetail` y los códigos documentados son parte del contrato.
+- **Persistencia:** el esquema se mantiene con `ddl-auto=update`; todo cambio de columna debe ser retrocompatible. La columna `reference_notes` es el nombre físico estable de `references`.
+- **Deprecación:** un campo o endpoint obsoleto se mantiene al menos un ciclo de release y se anuncia en esta sección antes de retirarse.
+
+---
+
+## 13. Referencias
+
+- [`services/shipment-service/src/main/resources/application.properties`](../../services/shipment-service/src/main/resources/application.properties): configuración del servicio.
+- [`services/shipment-service/src/main/java/com/latiendita/shipmentService/shipment/ShipmentService.java`](../../services/shipment-service/src/main/java/com/latiendita/shipmentService/shipment/ShipmentService.java): reglas de estado y despacho.
+- [`services/shipment-service/src/main/java/com/latiendita/shipmentService/address/DeliveryAddressService.java`](../../services/shipment-service/src/main/java/com/latiendita/shipmentService/address/DeliveryAddressService.java): gestión de direcciones.
+- [`services/gateway/src/main/resources/application.properties`](../../services/gateway/src/main/resources/application.properties): rutas del gateway.
+- [`runtime/docker/compose.yaml`](../../runtime/docker/compose.yaml): definición del runtime local.
+- [`docs/microservicios/`](.): documentación del resto de los servicios.

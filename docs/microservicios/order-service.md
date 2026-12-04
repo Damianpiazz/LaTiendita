@@ -15,14 +15,14 @@ Todas las rutas son relativas a la raíz del servicio (ej. `http://orderService:
 
 | Método | Ruta | Descripción | Request | Response | Auth |
 |---|---|---|---|---|---|
-| `GET` | `/actuator/health` | Health check para probes de Kubernetes (`readiness` incluye `db`) | — | `200` `{ status }` | No |
+| `GET` | `/actuator/health` | Estado del servicio y de sus dependencias críticas (`readiness` incluye `db`) | — | `200` `{ status }` | No |
 | `POST` | `/api/orders` | Crea un pedido desde el carrito (valida ítems, precios y total) | `CreateOrderRequest` | `201` OrderResponse + `Location` | Sí |
 | `GET` | `/api/orders` | Lista los pedidos del usuario autenticado (paginado) | — | `200` Page\<OrderResponse\> | Sí |
 | `GET` | `/api/orders/{orderId}` | Obtiene un pedido con sus ítems (sólo si es del usuario) | — | `200` OrderResponse | Sí (dueño) |
 | `POST` | `/api/orders/{orderId}/status` | Cambia el estado del pedido según la máquina de transiciones (`CANCELLED` no está permitido acá) | `UpdateOrderStatusRequest` | `200` OrderResponse | Sí (dueño) |
 | `POST` | `/api/orders/{orderId}/cancel` | Cancela un pedido (`PENDING` o `PAID`), con motivo opcional | `CancelOrderRequest` | `200` OrderResponse | Sí (dueño) |
 | `GET` | `/api/orders/admin` | Listado **global** de pedidos (filtros `q`, `status`, `from`, `to`) para el Admin Pedidos | — | `200` Page\<AdminOrderResponse\> | Sí (admin) |
-| `GET` | `/api/orders/admin/stats` | Totales y contadores por estado para la pantalla Admin Pedidos | — | `200` AdminOrderStatsResponse | Sí (admin) |
+| `GET` | `/api/orders/admin/stats` | Totales y contadores por estado para el panel Admin Pedidos | — | `200` AdminOrderStatsResponse | Sí (admin) |
 | `GET` | `/api/orders/admin/summary` | KPIs del Admin Resumen derivados de `orders` | — | `200` AdminOrderSummaryResponse | Sí (admin) |
 | `GET` | `/api/orders/admin/customers/stats` | Agregados por cliente para Admin Clientes (`customerIds` separados por coma) | — | `200` `List<AdminCustomerOrderStatsResponse>` | Sí (admin) |
 | `GET` | `/api/orders/admin/customers/summary` | KPIs de clientes con pedidos (`recurringCustomers`, `averageTicket`) | — | `200` AdminCustomerOrderSummaryResponse | Sí (admin) |
@@ -47,7 +47,7 @@ El `POST /api/orders/{orderId}/status` acepta además a un `admin` sobre pedidos
 | Método | Ruta | Descripción | Estado |
 |---|---|---|---|
 | `GET` | `/api/orders/admin` | Listado **global** de pedidos para la tabla del Admin Pedidos; admite `q` (orderNumber/customerId), `status`, `from`, `to`, paginado; `GET /api/orders` sigue devolviendo sólo los del usuario actual | ✅ Implementado |
-| `GET` | `/api/orders/admin/stats` | Totales de pantalla y contadores por estado (`todos/pendiente/pagado/enviado/entregado/cancelado`) para Admin Pedidos; `cancelledInPeriod` cuenta cancelados en los últimos 30 días UTC | ✅ Implementado |
+| `GET` | `/api/orders/admin/stats` | Totales del panel y contadores por estado (`todos/pendiente/pagado/enviado/entregado/cancelado`) para Admin Pedidos; `cancelledInPeriod` cuenta cancelados en los últimos 30 días UTC | ✅ Implementado |
 | `GET` | `/api/orders/admin/summary` | KPIs del Admin Resumen: ventas de hoy/ayer, pedidos de hoy, pedidos pendientes (incl. sin pago acreditado), ventas/órdenes de la semana y semana previa, serie de 7 días (total, pedidos, ticket promedio), últimos pedidos | ✅ Implementado |
 | `GET` | `/api/orders/admin/customers/stats` | Agregados por cliente para Admin Clientes: `orderCount`, `totalSpent` y `lastPurchaseAt`; siempre devuelve una entrada por cada `customerIds` solicitado, con ceros si no tiene pedidos | ✅ Implementado |
 | `GET` | `/api/orders/admin/customers/summary` | Dueño del cálculo de `recurringCustomers` (clientes con ≥ 2 pedidos) y `averageTicket` (total / clientes con pedidos), excluyendo `CANCELLED` | ✅ Implementado |
@@ -154,10 +154,11 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 | `POST /{id}/status` | Rechaza `CANCELLED` explícitamente (`Para cancelar un pedido use POST /api/orders/{orderId}/cancel`); valida la transición con la máquina |
 | `POST /{id}/cancel` | Sólo sobre `PENDING` o `PAID` (`cancellable()`); si estaba `PAID` setea `refundRequired=true` y publica además `REFUND_REQUESTED`. Motivo opcional, máx. 500 caracteres |
 | Pago aprobado (asíncrono) | `PaymentApprovedConsumer` escucha `payment-events`; sólo actúa si `type == PAYMENT_APPROVED` y el pedido está en `PENDING` → `PAID` (idempotente: un evento repetido se ignora). **No publica** evento de cambio de estado por esta vía |
+| Despacho confirmado (asíncrono) | `ShipmentDispatchedConsumer` escucha `shipment-events`; sólo actúa si `type == SHIPMENT_DISPATCHED` y el pedido está en `PAID` → `SHIPPED` (idempotente: otro estado se ignora) |
 | Propiedad | Todo acceso a un pedido exige `customerId == X-User-Id`; si no → `403`. Excepción: `POST /{id}/status` con rol `admin` (propagado en `X-User-Roles`) permite actuar sobre pedidos de terceros |
 | Consultas admin | `GET /api/orders/admin`, `/admin/stats` y `/admin/summary` exigen rol `admin` en el gateway **y** en el servicio. El listado admite `q` (búsqueda por `orderNumber` o `customerId`, case-insensitive), `status`, `from` (inclusive) y `to` (exclusive) sobre `created_at`, paginado con `createdAt DESC` por defecto |
 | Resumen admin | `salesToday`/`ordersToday` y `salesByDay` se calculan de `orders` en UTC, excluyendo `CANCELLED`. `pendingOrders` = `PENDING` + `PAID`; `pendingWithoutPayment` = `PENDING` (sin `PAYMENT_APPROVED`). La serie cubre 7 días naturales y cada día expone `total`, `orders` y `averageTicket` (`total / pedidos`, 2 decimales). `recentOrders` son los 5 pedidos más recientes |
-| Stats admin pedidos | `GET /api/orders/admin/stats` expone `totalOrders`, `pendingDispatch` (`PENDING` + `PAID`), `cancelledInPeriod` (cancelados con `createdAt >= hoy-29 días UTC`) y `statusCounts` por estado para las tabs del wireframe |
+| Stats admin pedidos | `GET /api/orders/admin/stats` expone `totalOrders`, `pendingDispatch` (`PENDING` + `PAID`), `cancelledInPeriod` (cancelados con `createdAt >= hoy-29 días UTC`) y `statusCounts` por estado para las pestañas del panel |
 | Agregados de Admin Clientes | `GET /api/orders/admin/customers/stats?customerIds=<uuid,uuid,...>` agrupa pedidos no cancelados por cliente y devuelve `customerId`, `orderCount`, `totalSpent` y `lastPurchaseAt` (ceros y `null` si no hay pedidos). `GET /api/orders/admin/customers/summary` devuelve `recurringCustomers` (≥ 2 pedidos) y `averageTicket` = total gastado / cantidad de clientes con al menos un pedido, 2 decimales. Ambos exigen rol `admin` en el servicio, no sólo en el gateway |
 | Propagación de cupón | `couponCode` del `CreateOrderRequest` (opcional) se copia al `ORDER_CREATED`; si no se envía, el campo sale `null` y los consumidores antiguos siguen funcionando |
 | Concurrencia | `@Version` en `orders`: cambios concurrentes → `409` |
@@ -175,7 +176,7 @@ Campos documentados en §2 (requests) y derivados de las entidades de §4.1 (res
 | `CancelOrderRequest` | `POST /api/orders/{id}/cancel` | `reason?` | Ejemplo en §2; máx. 500 caracteres |
 | `OrderResponse` | `POST /api/orders`, `GET /api/orders[/{id}]`, cambio de estado y cancelación | `id`, `orderNumber`, `customerId`, `status`, `total`, `cancelReason`, `refundRequired`, `createdAt`, `updatedAt`, `items[]` | De `OrderEntity`; `orderNumber` es correlativo numérico (§4.1). `items[]` = `OrderItemEntity`: `productId`, `productTitle`, `sku`, `quantity`, `unitPrice`, `subtotal` |
 | `AdminOrderResponse` | `GET /api/orders/admin`, `recentOrders[]` del resumen | `id`, `orderNumber`, `customerId`, `customerEmail`, `paymentMethod`, `status`, `total`, `itemCount`, `createdAt` | Fila de la tabla global; `customerEmail` y `paymentMethod` son nullable (order-service no posee esos datos; el frontend puede enriquecerlos). `itemCount` = tamaño de `items` |
-| `AdminOrderStatsResponse` | `GET /api/orders/admin/stats` | `totalOrders`, `pendingDispatch`, `cancelledInPeriod`, `statusCounts { todos, pendiente, pagado, enviado, entregado, cancelado }` | Contadores para header/tabs del Admin Pedidos wireframe |
+| `AdminOrderStatsResponse` | `GET /api/orders/admin/stats` | `totalOrders`, `pendingDispatch`, `cancelledInPeriod`, `statusCounts { todos, pendiente, pagado, enviado, entregado, cancelado }` | Contadores para el encabezado y las pestañas del panel Admin Pedidos |
 | `AdminSalesDayResponse` | `salesByDay[]` del resumen | `date` (ISO `yyyy-MM-dd`, UTC), `total`, `orders`, `averageTicket` | Serie de 7 días naturales, incluidos los días sin pedidos |
 | `AdminOrderSummaryResponse` | `GET /api/orders/admin/summary` | `salesToday`, `salesYesterday`, `ordersToday`, `pendingOrders`, `pendingWithoutPayment`, `weekOrders`, `previousWeekSales`, `salesByDay[]`, `recentOrders[]` | Ver reglas en §4.3 |
 | `AdminCustomerOrderStatsResponse` | `GET /api/orders/admin/customers/stats` | `customerId`, `orderCount`, `totalSpent`, `lastPurchaseAt` | Una entrada por `customerIds` solicitado; pedidos `CANCELLED` excluidos |
@@ -212,21 +213,9 @@ Campos documentados en §2 (requests) y derivados de las entidades de §4.1 (res
 | `TRACING_SAMPLING_PROBABILITY` | Muestreo de tracing | ❌ | `0.1` | `0.1` |
 | `OTLP_TRACING_ENDPOINT` | Endpoint OTLP de trazas | ❌ | `http://localhost:4318/v1/traces` | `http://otel:4318/v1/traces` |
 
-### 5.2 Spring profiles
+### 5.2 Perfiles y overrides
 
-| Profile | Uso |
-|---|---|
-| `test` | Tests automatizados con Testcontainers (`TestcontainersConfiguration`) |
-| `local` / `k8s` | `<a implementar>` (no hay perfiles declarados en el código; la variación por entorno se hace por variables de entorno) |
-
-### 5.3 Recursos Kubernetes (orientativo)
-
-| Recurso | Request | Limit | Notas |
-|---|---|---|---|
-| CPU | `250m` | `1000m` | — |
-| Memoria | `512Mi` | `768Mi` | JVM con `-XX:MaxRAMPercentage=75` |
-
-> `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` para drenar requests ante `SIGTERM`; el relay de outbox sigue publicando en vuelo hasta que el pod termina.
+El servicio no declara perfiles Spring propios: la variación por entorno se resuelve con variables de entorno y con los valores por defecto de `application.properties`. El seeder valida `seeder.allowed-profiles` (`dev,test,local`) y está deshabilitado por defecto (`SEEDER_ENABLED=false`). No se versionan archivos de perfil ni secretos.
 
 ---
 
@@ -238,6 +227,7 @@ Campos documentados en §2 (requests) y derivados de las entidades de §4.1 (res
 |---|---|---|---|---|
 | `product-service` | Obtener precio, título y SKU de cada ítem al crear el pedido (`ProductClient.findById`) | HTTP/REST (`PRODUCT_SERVICE_BASE_URL`, por defecto `http://localhost:8080`) | Retry (3 intentos, backoff exponencial) + circuit breaker `productService`; si sigue fallando → `503 El servicio de productos no está disponible` | ✅ Sí |
 | `payment-service` | Confirmar el pago del pedido (publica `PAYMENT_APPROVED`; este servicio lo consume) | Kafka (`payment-events`) | El pedido permanece en `PENDING` hasta que el evento llegue | ✅ Sí |
+| `shipment-service` | Confirmar el despacho del pedido (publica `SHIPMENT_DISPATCHED`; este servicio lo consume y pasa de `PAID` a `SHIPPED`) | Kafka (`shipment-events`) | El pedido permanece en `PAID` hasta que el evento llegue | ✅ Sí |
 | `gateway` | Enruta `/api/orders/**`, valida el JWT y agrega `X-User-Id`/`X-User-Email`/`X-User-Roles`/`X-Correlation-Id` | HTTP/REST (upstream) | Sin gateway no hay identidad → `401` en este servicio | ✅ Sí |
 
 > `X-Correlation-Id` se propaga hacia `product-service` mediante `CorrelationIdInterceptor` en el `RestClient`.
@@ -260,27 +250,111 @@ Campos documentados en §2 (requests) y derivados de las entidades de §4.1 (res
 | `ORDER_CANCELLED` | Publica (topic `order-events`, vía outbox) | `POST /api/orders/{id}/cancel` sobre `PENDING` o `PAID` | `{ orderId, orderNumber, customerId, reason, refundRequired, occurredAt }` |
 | `REFUND_REQUESTED` | Publica (topic `order-events`, vía outbox) | Cancelación de un pedido que estaba `PAID` (sólo si `refundRequired`) | `{ orderId, orderNumber, customerId, amount, occurredAt }` |
 | `PAYMENT_APPROVED` | **Consume** (topic `payment-events`, grupo `order-service`) | `payment-service` confirma el cobro → `PaymentApprovedConsumer` pasa el pedido de `PENDING` a `PAID` (idempotente) | `{ type, paymentId, orderId, orderNumber, customerId, amount, currency, provider, providerPaymentId, occurredAt }` |
+| `SHIPMENT_DISPATCHED` | **Consume** (topic `shipment-events`, grupo `order-service`) | `shipment-service` confirma el despacho → `ShipmentDispatchedConsumer` pasa el pedido de `PAID` a `SHIPPED` (idempotente) | `{ type, shipmentId, orderId, occurredAt }` |
 
 > Publicaciones: `OutboxWriter.append(...)` en la transacción de dominio + `OutboxRelay` (`@Scheduled`) hacia Kafka. Consumo: `@KafkaListener(topics = "payment-events")`; los mensajes con otro `type` o malformados se descartan con log.
 
 ---
 
-## 7. Cobertura del wireframe
+## 7. Casos de uso y flujos
 
-Pantalla del wireframe (`docs/OpenPencil/LaTiendita.fig`, página "WireFrame") → endpoints/responsabilidades de `order-service` que la soportan.
-
-| Pantalla | Soporte en este servicio | Estado |
+| Caso de uso | Flujo | Endpoints / eventos |
 |---|---|---|
-| **Cart — lista de ítems** (producto, cantidad, precio unitario, subtotal por línea, botón quitar) | El carrito vive en el frontend; los precios/stock se leen con `GET /api/products/{id}` (de `product-service`, no de este servicio). Al confirmar, `POST /api/orders` congela `unitPrice` y `subtotal` por línea en `order_items` | ✅ Implementado (el pedido) / carrito en cliente |
-| **Cart — resumen** ("Subtotal (4 productos)", total, CTA de continuar al checkout) | Calculado en el frontend con los mismos precios; el total se re-valida contra el servidor en `POST /api/orders` (`TotalMismatchException`) | ✅ Implementado |
-| **Checkout — pasos** Carrito → Envío → Pago → Confirmación | `POST /api/orders` crea el pedido en `PENDING` al salir del carrito/confirmar envío; el paso **Pago** lo resuelve `payment-service` y el resultado llega por Kafka (`PAYMENT_APPROVED` → `PAID`); la confirmación muestra el pedido con `GET /api/orders/{id}` | ✅ Implementado |
-| **Checkout Shipping — resumen** (subtotal, costo de envío, total, "Impuestos incluidos en los precios") | Subtotal y total salen de `POST /api/orders` / `GET /api/orders/{id}`. **Costo de envío no existe** en el modelo ni en el request (el total es sólo Σ subtotales); "Impuestos incluidos" es copy del frontend | ⚠️ `<a implementar>` (campo y cálculo de envío) |
-| **Checkout Shipping — CTAs** "Continuar al pago" / "Volver al carrito" | Frontend; el paso de pago dispara `payment-service` y el estado del pedido queda visible vía `GET /api/orders/{id}` | ✅ Implementado |
-| **Admin Pedidos — tabla** (Pedido `#1042`, Cliente, Fecha, Estado, Total, Acción) | `GET /api/orders/admin` devuelve `id`, `orderNumber`, `customerId`, `customerEmail?`, `paymentMethod?`, `createdAt`, `status`, `total`, `itemCount` con `q`/filtros/paginado; `GET /api/orders/admin/stats` provee totales y contadores por tab. `customerEmail`/`paymentMethod` son nullable en order-service; el frontend enriquece pago best-effort vía `payment-service` y usa fallback `customerId` para email | ✅ Implementado (datos propios + stats; enriquecimiento en frontend) |
-| **Admin Pedidos — estados mostrados** | Mapeo a `OrderStatus` real: `Pendiente` = `PENDING`, `Pagado` = `PAID`, `Enviado` = `SHIPPED`; además el enum tiene `DELIVERED` (Entregado) y `CANCELLED` (Cancelado) que la UI debe mostrar | ✅ Implementado (mapeo de etiquetas) |
-| **Admin Pedidos — acción de cambiar estado** | `POST /api/orders/{id}/status` con la máquina de transiciones; el rol `admin` permite operar sobre pedidos de terceros | ✅ Implementado |
-| **Admin Resumen — KPI "Ventas de hoy"** ($ + cantidad de pedidos del día) | `GET /api/orders/admin/summary` → `salesToday` + `ordersToday` (excluye `CANCELLED`) | ✅ Implementado |
-| **Admin Resumen — KPI "Pedidos pendientes"** ("4 sin pago acreditado") | `pendingOrders` (`PENDING` + `PAID`) y `pendingWithoutPayment` (`PENDING`) del resumen | ✅ Implementado |
-| **Admin Resumen — gráfico "Ventas de los últimos 7 días"** (total, pedidos, ticket promedio) | `salesByDay[]` del resumen: 7 días UTC con `total`, `orders` y `averageTicket` | ✅ Implementado |
-| **Admin Resumen — tabla "Últimos pedidos"** | `recentOrders[]` del resumen (5 pedidos más recientes, mismo DTO que la tabla global) | ✅ Implementado |
-| **Admin Clientes — columnas de compra y KPIs** | `GET /api/orders/admin/customers/stats` y `/summary` son la única fuente de `orderCount`, `totalSpent`, `lastPurchaseAt`, `recurringCustomers` y `averageTicket`; `customer-service` compone la tabla y aplica la regla de segmentos (§4.3) | ✅ Implementado |
+| Crear un pedido | Valida ítems, consulta precios y stock en `product-service`, congela `unitPrice`/`subtotal` y crea el pedido en `PENDING`; publica `ORDER_CREATED` | `POST /api/orders` → `ORDER_CREATED` |
+| Consultar pedidos propios | Lista paginada de pedidos del usuario autenticado | `GET /api/orders` |
+| Consultar un pedido | Devuelve el pedido con sus ítems sólo si pertenece al usuario (o al admin en los endpoints habilitados) | `GET /api/orders/{orderId}` |
+| Cambiar de estado | Aplica la máquina de transiciones; el admin puede operar sobre pedidos de terceros; publica `ORDER_STATUS_CHANGED` | `POST /api/orders/{orderId}/status` → `ORDER_STATUS_CHANGED` |
+| Cancelar un pedido | Sólo desde `PENDING` o `PAID`; si estaba `PAID` marca `refundRequired` y publica `ORDER_CANCELLED` + `REFUND_REQUESTED` | `POST /api/orders/{orderId}/cancel` |
+| Confirmar el pago | `PAYMENT_APPROVED` pasa el pedido de `PENDING` a `PAID` de forma idempotente | Evento `PAYMENT_APPROVED` |
+| Confirmar el despacho | `SHIPMENT_DISPATCHED` pasa el pedido de `PAID` a `SHIPPED` de forma idempotente | Evento `SHIPMENT_DISPATCHED` |
+| Panel de pedidos | Listado global con filtros, contadores por estado y KPIs del resumen | `GET /api/orders/admin`, `/admin/stats`, `/admin/summary` |
+| Agregados por cliente | Calcula compras, ticket promedio y clientes recurrentes para el panel de clientes | `GET /api/orders/admin/customers/stats`, `/customers/summary` |
+
+---
+
+## 8. Seguridad
+
+El servicio se ejecuta detrás del API Gateway y no valida JWT por sí mismo. El gateway valida la firma HS256 y el `iss` de Authorizer, aplica las reglas de rol y reenvía la identidad en `X-User-Id`, `X-User-Email`, `X-User-Roles` y `X-Correlation-Id`.
+
+Controles aplicados:
+
+- **Identidad obligatoria:** una petición que omita `X-User-Id` se rechaza con `401`; el identificador nunca se toma del body.
+- **Propiedad del pedido:** toda lectura, cambio de estado o cancelación exige `customerId == X-User-Id` (`403` en caso contrario).
+- **Excepción administrativa acotada:** sólo `POST /api/orders/{orderId}/status` permite al rol `admin` operar sobre pedidos de terceros; lectura y cancelación siguen exigiendo ser el dueño.
+- **Autorización administrativa:** `/api/orders/admin/**` exige `ROLE_admin` en el gateway y el servicio vuelve a verificar `X-User-Roles`.
+- **Integridad de importes:** el precio y el total se calculan en el servidor; un `total` enviado por el cliente que no coincida se rechaza con `400`.
+- **Secretos:** las credenciales de base y de mensajería se inyectan por variables de entorno y no se versionan.
+
+---
+
+## 9. Observabilidad
+
+| Señal | Implementación |
+|---|---|
+| Health | `GET /actuator/health` con grupos `liveness` y `readiness`; `readiness` incluye `db` |
+| Métricas | `GET /actuator/prometheus` y `/actuator/metrics`; tag `service=orderService` |
+| Métricas de negocio | `latiendita.orders.create` (timer), `latiendita.orders.created`, `latiendita.orders.revenue`, `latiendita.orders.status.changed{from,to}`, `latiendita.orders.cancelled{refund}`, `latiendita.orders.refunds.requested` |
+| Trazas | Exportación OTLP (`OTLP_TRACING_ENDPOINT`); muestreo configurable (`TRACING_SAMPLING_PROBABILITY`, default `0.1`) |
+| Logs | Salida estructurada `logstash` a consola; nivel por `LOGGING_LEVEL_ROOT` |
+| Correlación | `X-Correlation-Id` aceptado y propagado a `product-service` (`CorrelationIdInterceptor`) |
+| Outbox | `outbox_events` con estado, intentos y último error; relay cada `1 s` (batch 50, máx. 10 intentos) |
+| Apagado | `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s`; el relay publica en vuelo hasta terminar |
+
+---
+
+## 10. Pruebas
+
+| Nivel | Herramienta | Cobertura |
+|---|---|---|
+| Unitarias | JUnit 5 + Mockito | Reglas y máquina de estados (`OrderServiceTest`), agregados administrativos (`AdminOrderServiceTest`, `AdminCustomerOrderServiceTest`), consumidores (`PaymentApprovedConsumerTest`, `ShipmentDispatchedConsumerTest`), cliente de productos (`ProductClientTest`), identidad (`CurrentUserTest`) y generación de datos (`OrderDataGeneratorTest`) |
+| Integración | Spring Boot Test + Testcontainers | API completa (`OrderApiIntegrationTest`), mensajería y outbox (`OrderMessagingIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
+
+```powershell
+Set-Location services/order-service
+.\mvnw.cmd test
+```
+
+Las pruebas de integración requieren Docker (Testcontainers). Si el daemon no está disponible, la verificación se limita a compilación y pruebas unitarias.
+
+---
+
+## 11. Operación local
+
+| Aspecto | Valor |
+|---|---|
+| Servicio en Compose | `order-service` |
+| Puerto interno | `8080` (no se publica en el host) |
+| Base de datos | `orders` (cluster PostgreSQL compartido `latiendita`) |
+| Dependencias de runtime | PostgreSQL, Kafka, Eureka, `product-service` |
+| Ruta en el gateway | `/api/orders/**` → `lb://orderService` |
+
+```powershell
+docker compose -f runtime/docker/compose.yaml up -d order-service
+docker compose -f runtime/docker/compose.yaml logs -f order-service
+curl http://localhost:8081/api/orders -H "Authorization: Bearer <token>"
+```
+
+Los seeds locales se habilitan con `SEEDER_ENABLED=true` y sólo se ejecutan en los perfiles `dev`, `test` o `local`. Los eventos quedan en `outbox_events` si Kafka no está disponible y se publican al recuperarse.
+
+---
+
+## 12. Compatibilidad y evolución del contrato
+
+- **Versionado:** las rutas se versionan por prefijo; los cambios incompatibles requieren una ruta nueva.
+- **Cambios aditivos:** `couponCode` se agregó de forma opcional y los consumidores antiguos siguen funcionando cuando llega `null`; agregar campos opcionales no rompe clientes.
+- **Eventos:** los payloads de `order-events` evolucionan de forma aditiva; los consumidores toleran campos nuevos y descartan mensajes malformados.
+- **Estados:** el enum `OrderStatus` puede crecer; los consumidores deben ignorar estados desconocidos en lugar de fallar.
+- **Errores:** `ProblemDetail` y los códigos documentados son parte del contrato.
+- **Persistencia:** el esquema se mantiene con `ddl-auto=update`; todo cambio de columna debe ser retrocompatible.
+- **Deprecación:** un campo o endpoint obsoleto se mantiene al menos un ciclo de release y se anuncia en esta sección antes de retirarse.
+
+---
+
+## 13. Referencias
+
+- [`services/order-service/src/main/resources/application.properties`](../../services/order-service/src/main/resources/application.properties): configuración del servicio.
+- [`services/order-service/src/main/java/com/latiendita/orderService/order/payment/PaymentApprovedConsumer.java`](../../services/order-service/src/main/java/com/latiendita/orderService/order/payment/PaymentApprovedConsumer.java): consumo de `payment-events`.
+- [`services/order-service/src/main/java/com/latiendita/orderService/order/shipment/ShipmentDispatchedConsumer.java`](../../services/order-service/src/main/java/com/latiendita/orderService/order/shipment/ShipmentDispatchedConsumer.java): consumo de `shipment-events`.
+- [`services/gateway/src/main/resources/application.properties`](../../services/gateway/src/main/resources/application.properties): rutas del gateway.
+- [`runtime/docker/compose.yaml`](../../runtime/docker/compose.yaml): definición del runtime local.
+- [`docs/microservicios/`](.): documentación del resto de los servicios.

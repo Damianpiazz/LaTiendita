@@ -15,7 +15,7 @@ Todas las rutas son relativas a la raíz del servicio (ej. `http://productServic
 
 | Método | Ruta | Descripción | Request | Response | Auth |
 |---|---|---|---|---|---|
-| `GET` | `/actuator/health` | Health check para probes de Kubernetes (`readiness` incluye `db`) | — | `200` `{ status }` | No |
+| `GET` | `/actuator/health` | Estado del servicio y de sus dependencias críticas (`readiness` incluye `db`) | — | `200` `{ status }` | No |
 | `GET` | `/api/products` | Listado paginado de productos con filtros opcionales `q` (búsqueda por título), `categoryId`, `featured` y `sort` | — | `200` Page\<ProductDto\> | No |
 | `GET` | `/api/products/{productIdOrSlug}` | Obtiene un producto por su ID numérico histórico o por su `slug` (para las rutas amigables del catálogo) | — | `200` ProductDto | No |
 | `GET` | `/api/products/{productId}/image` | Sirve la imagen del producto: si `image_url` es `http(s)://` redirige (`302`); si es clave de blob, proxya los bytes con `Cache-Control: public, max-age=3600` | — | `200` binario / `302` / `404` | No |
@@ -144,7 +144,7 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 
 ### 4.4 DTOs (contratos de API)
 
-Campos derivados de las entidades de §4.1 y de lo que consumen las pantallas de §7. Se omite `version` (auditoría interna).
+Campos derivados de las entidades de §4.1 y de los casos de uso de §7. Se omite `version` (auditoría interna).
 
 | DTO | Uso | Campos | Origen / nota |
 |---|---|---|---|
@@ -173,26 +173,14 @@ Campos derivados de las entidades de §4.1 y de lo que consumen las pantallas de
 | `EUREKA_ENABLED` | Habilita el registro en Eureka | ❌ | `true` | `true` |
 | `AZURE_STORAGE_ENDPOINT` | Endpoint de Azure Blob Storage (Azurite en local) | ❌ | `http://localhost:10000/devstoreaccount1` | `http://azurite:10000/devstoreaccount1` |
 | `AZURE_STORAGE_ACCOUNT` | Cuenta de storage | ❌ | `devstoreaccount1` | `devstoreaccount1` |
-| `AZURE_STORAGE_KEY` | Key de la cuenta; **vacío ⇒ storage deshabilitado** (permite arrancar/testear sin credenciales) | ✅ (en k8s) | *(vacío)* | *(secret)* |
+| `AZURE_STORAGE_KEY` | Key de la cuenta; **vacío ⇒ storage deshabilitado** (permite arrancar y testear sin credenciales) | ✅ (en entornos con storage) | *(vacío)* | *(secret)* |
 | `AZURE_STORAGE_CONTAINER` | Container de imágenes | ❌ | `productos` | `productos` |
 | `TRACING_SAMPLING_PROBABILITY` | Muestreo de tracing | ❌ | `0.1` | `0.1` |
 | `OTLP_TRACING_ENDPOINT` | Endpoint OTLP de trazas | ❌ | `http://localhost:4318/v1/traces` | `http://otel:4318/v1/traces` |
 
-### 5.2 Spring profiles
+### 5.2 Perfiles y overrides
 
-| Profile | Uso |
-|---|---|
-| `test` | Tests automatizados con Testcontainers (`TestcontainersConfiguration`) |
-| `local` / `k8s` | `<a implementar>` (no hay perfiles declarados en el código; la variación por entorno se hace por variables de entorno) |
-
-### 5.3 Recursos Kubernetes (orientativo)
-
-| Recurso | Request | Limit | Notas |
-|---|---|---|---|
-| CPU | `250m` | `1000m` | — |
-| Memoria | `512Mi` | `768Mi` | JVM con `-XX:MaxRAMPercentage=75` |
-
-> El servicio tiene `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` para drenar requests ante `SIGTERM`.
+El servicio no declara perfiles Spring propios: la variación por entorno se resuelve con variables de entorno y con los valores por defecto de `application.properties`. El seeder valida `seeder.allowed-profiles` (`dev,test,local`) y está deshabilitado por defecto (`SEEDER_ENABLED=false`). El storage se deshabilita dejando `AZURE_STORAGE_KEY` vacío. No se versionan archivos de perfil ni secretos.
 
 ---
 
@@ -224,36 +212,117 @@ Campos derivados de las entidades de §4.1 y de lo que consumen las pantallas de
 
 ---
 
-## 7. Cobertura del wireframe
+## 7. Casos de uso y flujos
 
-Pantalla del wireframe (`docs/OpenPencil/LaTiendita.fig`, página "WireFrame") → endpoints/responsabilidades de `product-service` que la soportan.
-
-| Pantalla | Soporte en este servicio | Estado |
+| Caso de uso | Flujo | Endpoints / eventos |
 |---|---|---|
-| **Home — sección "Categories"** (grilla de categorías) | `GET /api/categories?featured=true` (paginado) alimenta las cards de categorías; el flag `featured` se administra desde el ABM | ✅ Implementado |
-| **Home — sección "Featured"** (grilla de productos destacados con imagen, nombre, precio y valoración) | `GET /api/products?featured=true` filtra por el flag `featured`; imagen → `GET /api/products/{id}/image`, nombre/precio → aliases `name`/`price` del `ProductDto`. **Valoración** no existe acá: la aporta `review-service` | ✅ Destacado implementado; valoración: fuera de este servicio |
-| **Categories (listado)** — título, toolbar de búsqueda/filtros, grilla de cards | `GET /api/categories` (+ `sort` validado); búsqueda/filtros de categorías más allá del paginado: `<a implementar>` | ⚠️ Parcial |
-| **Category "Tecnología" (listado de productos)** — breadcrumb, toolbar de filtros y orden, grilla, paginación | `GET /api/products?categoryId={id}&q={texto}&page=&size=&sort=` (filtros combinables, paginación `Page`, sort con allowlist). El breadcrumb resuelve el nombre con `GET /api/categories/{id}` | ✅ Implementado |
-| **Product Detail — galería** (imagen principal + thumbnails) | `GET /api/products/{productIdOrSlug}` → `images` (array JSON de URLs/claves) + `imageUrl` como imagen principal; el proxy `GET /api/products/{id}/image` sigue resolviendo claves a bytes. La subida desde el ABM sigue pendiente | ✅ Galería múltiple implementada (JSON); subida: `<a implementar>` |
-| **Product Detail — bloque de info** (nombre, precio, stock/disponibilidad, botón "Agregar al carrito") | `GET /api/products/{productIdOrSlug}` → `name`/`title`, `price`, `stock`/`quantity`, `originalPrice` (precio tachado), `fulfillment` (disponibilidad = `quantity > 0`). La creación del carrito es responsabilidad del frontend | ✅ Implementado |
-| **Product Detail — pestañas de detalles/especificaciones** | `GET /api/products/{productIdOrSlug}` expone `description` (array de párrafos), `highlights` y `specs` (`[{label,value}]`), todos persistidos como JSON | ✅ Implementado |
-| **Product Detail — sección de reseñas** | Fuera de alcance: la maneja `review-service` | ➖ Otro servicio |
-| **Product Detail — sección "Related"** (productos de la misma categoría) | `GET /api/products?categoryId={misma}&page=&size=` (misma query del listado de categoría) | ✅ Implementado |
-| **Admin Productos** — ABM (`+ Nuevo producto`, editar, eliminar) | `POST /api/products`, `PUT /api/products[/{id}]`, `DELETE /api/products/{id}` y el borrado masivo `DELETE /api/products/admin`; `GET /api/products/admin` alimenta la tabla | ✅ Implementado |
-| **Admin Productos** — campos: nombre, precio, stock, categoría, SKU | `title`, `price`, `quantity`, `categoryId` (valida existencia), `sku` (único) | ✅ Implementado |
-| **Admin Productos** — búsqueda, pills de estado, categoría, orden, paginación y exportar CSV | `GET /api/products/admin?q=&status=&categoryId=&page=&size=&sort=` y `GET /api/products/admin/export.csv` con el mismo filtrado; `GET /api/products/admin/summary` para el subtítulo | ✅ Implementado |
-| **Admin Productos** — publicar/archivar en lote | `POST /api/products/admin/status` con `{ productIds, published }` → `204` | ✅ Implementado |
-| **Admin Productos** — campos: descripción, imágenes (subida), estado | `description`, `highlights`, `images`, `specs` y `published` se envían en el `ProductDto` de `POST`/`PUT`; `featured` sigue siendo del Home. La **subida** de archivos sigue pendiente (la galería se envía como JSON de URLs/claves) | ⚠️ Campos implementados; subida: `<a implementar>` |
-| **Admin Categorías** — ABM de categorías | `POST /api/categories`, `PUT /api/categories[/{id}]`, `DELETE /api/categories/{id}`, `GET /api/categories[/{id}]`; campos `name` + `description` + `featured` | ✅ Implementado |
-| **Admin Resumen** — KPI "Stock bajo" (productos con menos de 5 unidades) | `GET /api/products/admin/low-stock?threshold=5&size=5` para el detalle y `totalLowStock` de `GET /api/products/admin/summary` para el total | ✅ Implementado |
+| Explorar el catálogo | Lista paginada con búsqueda por título, filtro por categoría y destacados, con ordenamiento validado | `GET /api/products?q=&categoryId=&featured=&page=&size=&sort=` |
+| Consultar un producto | Resuelve por ID numérico o slug y devuelve datos comerciales, galería, descripción, destacados y especificaciones | `GET /api/products/{productIdOrSlug}` |
+| Servir imágenes | Si la referencia es una URL externa redirige; si es una clave de blob proxya los bytes con caché | `GET /api/products/{productId}/image` |
+| Explorar categorías | Lista categorías paginadas, filtradas por destacadas y con conteo de productos | `GET /api/categories`, `GET /api/categories/{categoryIdOrSlug}` |
+| Crear o editar un producto | Valida SKU, slug y categoría; normaliza el slug y persiste la galería y el contenido como JSON | `POST /api/products`, `PUT /api/products[/{productId}]` |
+| Eliminar un producto | Borrado físico individual o masivo; los IDs inexistentes se ignoran | `DELETE /api/products/{productId}`, `DELETE /api/products/admin` |
+| Publicar o archivar en lote | Actualiza el flag `published` de un conjunto de productos de forma idempotente | `POST /api/products/admin/status` |
+| Buscar en el ABM y exportar | Lista administrativa filtrada por texto, estado y categoría; exporta el mismo conjunto a CSV | `GET /api/products/admin`, `GET /api/products/admin/export.csv` |
+| Consultar KPIs del catálogo | Devuelve totales, productos con stock bajo y el detalle de bajo stock | `GET /api/products/admin/summary`, `GET /api/products/admin/low-stock` |
+| Gestionar categorías | Alta, edición y baja de categorías; la baja se rechaza si tiene productos asociados | `POST`/`PUT`/`DELETE /api/categories` |
 
 ---
 
-## 8. Admin Categorías — contrato real (S2/S3/S8)
+## 8. Seguridad
 
-Esta sección precisa el contrato de las filas de `/api/categories` de §2 y la guarda de borrado del ABM. No cambia rutas ni verbos: el gateway sigue exigiendo `hasRole("admin")` para `POST`/`PUT`/`DELETE` en `/api/categories/**` y permite `GET` público.
+El servicio se ejecuta detrás del API Gateway y no valida JWT por sí mismo. El gateway valida la firma HS256 y el `iss` de Authorizer, aplica las reglas de rol y reenvía la identidad en `X-User-Id`, `X-User-Email`, `X-User-Roles` y `X-Correlation-Id`. La política por ruta está en la columna **Auth** de §2.
 
-### 8.1 `GET /api/categories?q=&featured=&page=&size=&sort=`
+Controles aplicados:
+
+- **Lectura pública:** catálogo y categorías son de consulta pública; sólo se exponen productos y campos destinados a la tienda.
+- **Escritura administrativa:** `POST`/`PUT`/`DELETE` de productos y categorías exigen el rol `admin`, validado en el gateway.
+- **Confianza en el borde:** el servicio no emite `401`/`403`; una petición directa sin gateway no está soportada.
+- **Imágenes:** `image_url` persiste la clave del blob, no la URL absoluta, de modo que el storage pueda cambiarse sin migrar datos; las URLs externas se resuelven con redirección.
+- **Secretos:** `AZURE_STORAGE_KEY` y las credenciales de base se inyectan por variables de entorno y no se versionan.
+
+---
+
+## 9. Observabilidad
+
+| Señal | Implementación |
+|---|---|
+| Health | `GET /actuator/health` con grupos `liveness` y `readiness`; `readiness` incluye `db` |
+| Métricas | `GET /actuator/prometheus` y `/actuator/metrics`; tag `service=productService` |
+| Métricas de seeder | `seeder.rows`, `seeder.runs`, `seeder.duration`, `seeder.last.success` |
+| Trazas | Exportación OTLP (`OTLP_TRACING_ENDPOINT`); muestreo configurable (`TRACING_SAMPLING_PROBABILITY`, default `0.1`) |
+| Logs | Salida estructurada `logstash` a consola; nivel por `LOGGING_LEVEL_ROOT` |
+| Correlación | `X-Correlation-Id` aceptado y propagado (`CorrelationIdFilter`) |
+| Storage | La inicialización del contenedor es best-effort; una caída del storage no impide arrancar ni leer el catálogo |
+| Apagado | `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` |
+
+---
+
+## 10. Pruebas
+
+| Nivel | Herramienta | Cobertura |
+|---|---|---|
+| Unitarias | JUnit 5 + Mockito | Reglas del catálogo y de categorías (`ProductServiceTest`, `CategoryServiceTest`), validación de `sort` (`SortValidatorTest`), modelo de catálogo (`ProductCatalogModelTest`), ABM (`AdminProductUnitTest`) y controlador de imágenes (`ProductImageControllerTest`) |
+| Integración | Spring Boot Test + Testcontainers | API de productos (`ProductApiIntegrationTest`), API de categorías (`CategoryApiIntegrationTest`, `CategoryAdminApiIntegrationTest`, `CategoryLookupIntegrationTest`), catálogo público (`HomeCatalogApiIntegrationTest`), migración de destacados (`CategoryFeaturedMigrationIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
+
+```powershell
+Set-Location services/product-service
+.\mvnw.cmd test
+```
+
+Las pruebas de integración requieren Docker (Testcontainers). Si el daemon no está disponible, la verificación se limita a compilación y pruebas unitarias.
+
+---
+
+## 11. Operación local
+
+| Aspecto | Valor |
+|---|---|
+| Servicio en Compose | `product-service` |
+| Puerto interno | `8080` (no se publica en el host) |
+| Base de datos | `product` (cluster PostgreSQL compartido `latiendita`) |
+| Dependencias de runtime | PostgreSQL, Eureka, Azure Blob Storage (Azurite en local) |
+| Ruta en el gateway | `/api/products/**` y `/api/categories/**` → `lb://productService` |
+
+```powershell
+docker compose -f runtime/docker/compose.yaml up -d product-service
+docker compose -f runtime/docker/compose.yaml logs -f product-service
+curl http://localhost:8081/api/products?page=0&size=10
+```
+
+Azurite sirve las imágenes en local; sin `AZURE_STORAGE_KEY` el storage queda deshabilitado y las lecturas de imagen por clave devuelven `404`. Los seeds locales se habilitan con `SEEDER_ENABLED=true` y sólo se ejecutan en los perfiles `dev`, `test` o `local`.
+
+---
+
+## 12. Compatibilidad y evolución del contrato
+
+- **Versionado:** las rutas se versionan por prefijo; los cambios incompatibles requieren una ruta nueva.
+- **Aliases históricos:** `ProductDto` conserva `productId`, `title`, `quantity` y expone `id`, `name` y `stock`; el constructor de 7 argumentos se mantiene para clientes internos como `order-service` y `cart-service`.
+- **Campos de sólo entrada:** `published` se acepta en `POST`/`PUT` y no se serializa en el catálogo público.
+- **Cambios aditivos:** agregar campos opcionales a request o response no rompe consumidores; los clientes ignoran campos desconocidos.
+- **Errores:** `ProblemDetail` y los códigos documentados son parte del contrato.
+- **Persistencia:** el esquema se mantiene con `ddl-auto=update`; todo cambio de columna debe ser retrocompatible.
+- **Imágenes:** la clave de blob es estable; cambiar de proveedor de storage no requiere migrar `image_url`.
+- **Deprecación:** un campo o endpoint obsoleto se mantiene al menos un ciclo de release y se anuncia en esta sección antes de retirarse.
+
+---
+
+## 13. Referencias
+
+- [`services/product-service/src/main/resources/application.properties`](../../services/product-service/src/main/resources/application.properties): configuración del servicio.
+- [`services/gateway/src/main/resources/application.properties`](../../services/gateway/src/main/resources/application.properties): rutas del gateway.
+- [`services/gateway/src/main/java/com/latiendita/gateway/security/SecurityConfig.java`](../../services/gateway/src/main/java/com/latiendita/gateway/security/SecurityConfig.java): política de autorización del borde.
+- [`runtime/docker/compose.yaml`](../../runtime/docker/compose.yaml): definición del runtime local.
+- [`runtime/docker/.env.example`](../../runtime/docker/.env.example): variables de entorno de referencia.
+- [`docs/microservicios/`](.): documentación del resto de los servicios.
+
+---
+
+## Anexo A. Admin Categorías — contrato real
+
+Este anexo precisa el contrato de las filas de `/api/categories` de §2 y la guarda de borrado del ABM. No cambia rutas ni verbos: el gateway sigue exigiendo `hasRole("admin")` para `POST`/`PUT`/`DELETE` en `/api/categories/**` y permite `GET` público.
+
+### A.1 `GET /api/categories?q=&featured=&page=&size=&sort=`
 
 Devuelve `Page<CategoryDto>` sin cambios de ruta ni de verbo. Cada elemento expone:
 
@@ -271,13 +340,13 @@ Devuelve `Page<CategoryDto>` sin cambios de ruta ni de verbo. Cada elemento expo
 
 `q` filtra por nombre con substring case-insensitive y se combina con `featured`. Sin filtros el listado conserva el comportamiento histórico (`findAll`/`findByFeatured`). `sort` mantiene `SortValidator` y la allowlist `id`, `name`, `description`, `featured`; cualquier otra propiedad o formato responde `400` con `ProblemDetail` (`Sort inválido`).
 
-### 8.2 Escritura y persistencia
+### A.2 Escritura y persistencia
 
 - `POST /api/categories` → `201` + `Location`. Deriva el `slug` de `name` y lo guarda; acepta `active` e `imageUrl` (ausentes ⇒ `active=true`, `imageUrl=null`).
 - `PUT /api/categories[/{categoryId}]` → `200`. Actualiza `active` e `imageUrl`; conserva el `slug` persistido cuando el body no envía otro valor y lo materializa desde `name` en filas legacy con `slug` nulo.
 - `DELETE /api/categories/{categoryId}` → `204` sólo cuando `productCount = 0`. Con productos asociados responde `409` con `ProblemDetail` (`title: "Categoría en uso"`) y **no** borra ni reasigna productos; no hay borrado en cascada.
 - Esquema vía `ddl-auto=update` (sin Flyway): columnas nuevas `active` (`boolean default true`, no nula), `image_url` y `slug` (ambas anulables). Las filas existentes no cambian de visibilidad.
 
-### 8.3 Errores
+### A.3 Errores
 
 Se conserva el `ProblemDetail` de `GlobalExceptionHandler`: `404` para `CategoryNotFoundException`, `409` para `DuplicateCategoryException` (`Recurso duplicado`), `409` para `CategoryHasProductsException` (`Categoría en uso`), `400` para validación de Bean Validation y `400` para `InvalidSortException`.
