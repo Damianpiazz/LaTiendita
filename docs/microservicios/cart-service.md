@@ -10,13 +10,13 @@ No calcula costos de envío (pertenece a `shipment-service`) ni crea ni modifica
 
 ## 2. Endpoints
 
-> **Propuesta de contrato; aún no implementado.** El servicio es scaffold (solo `CartServiceApplication` y su test). Este documento define el contrato propuesto para cumplir el wireframe de `docs/OpenPencil/LaTiendita.fig` (página "WireFrame").
+> **Contrato implementado.** El servicio persiste el carrito en PostgreSQL, valida producto, precio y stock contra `product-service`, consume `product-events` y publica métricas. Las notas de integración pendientes se indican explícitamente.
 
 Todas las rutas son relativas a la raíz del servicio (ej. `http://cartService:8080`). La identidad se resuelve con el header `X-User-Id` (inyectado por el gateway desde el JWT de Authorizer); no se reciben identificadores de usuario en el body.
 
 | Método | Ruta | Descripción | Request | Response | Auth |
 |---|---|---|---|---|---|
-| `GET` | `/actuator/health` | Health check para probes de Kubernetes | — | `200` `{ status }` | No |
+| `GET` | `/actuator/health` | Estado del servicio y de la base de datos | — | `200` `{ status }` | No |
 | `GET` | `/api/carts` | Obtiene el carrito del usuario actual (ítems, subtotales, contador, total) | — | `200` CartDto | Sí |
 | `POST` | `/api/carts/items` | Agrega un ítem al carrito (o suma cantidad si ya existe) | `AddCartItemRequest` | `200` CartDto | Sí |
 | `PATCH` | `/api/carts/items/{productId}` | Actualiza la cantidad de un ítem existente | `UpdateCartItemRequest` | `200` CartDto | Sí |
@@ -76,8 +76,8 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 | `product_id` | `bigint` | ❌ | ❌ | ❌ | Referencia al catálogo; único por carrito (constraint `(cart_id, product_id)`) |
 | `quantity` | `int` | ❌ | ❌ | ❌ | Cantidad solicitada (1..stock) |
 | `unit_price` | `numeric(12,2)` | ❌ | ❌ | ❌ | Snapshot del precio al agregar/última sincronización |
-| `product_title` | `varchar(255)` | ❌ | ❌ | ❌ | Snapshot del nombre (lista del wireframe) |
-| `image_url` | `varchar(500)` | ❌ | ❌ | ❌ | Snapshot de la imagen (lista del wireframe) |
+| `product_title` | `varchar(255)` | ❌ | ❌ | ❌ | Snapshot del nombre para la vista del carrito |
+| `image_url` | `varchar(500)` | ❌ | ❌ | ❌ | Snapshot de la imagen para la vista del carrito |
 | `price_changed` | `boolean` | ❌ | ❌ | ❌ | Bandera de aviso cuando cambió el precio en el catálogo |
 | `created_at` | `timestamptz` | ❌ | ❌ | ❌ | Fecha de agregado (auditoría) |
 | `updated_at` | `timestamptz` | ❌ | ❌ | ❌ | Fecha de modificación (auditoría) |
@@ -104,11 +104,11 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 
 ### 4.4 DTOs (contratos de API)
 
-> **Propuesto; aún no implementado.** Servicio *scaffold*: los campos se derivan de las entidades de §4.1 y de lo que exige el wireframe (§7).
+Los campos derivados se calculan a partir de las entidades de §4.1 y de los casos de uso de §7.
 
 | DTO | Uso | Campos | Origen / nota |
 |---|---|---|---|
-| `CartDto` | `GET /api/carts` (y respuesta de `POST`/`PATCH`) | `id`, `items[]`, `subtotal`, `itemCount`, `total` | `subtotal`, `itemCount` y `total` son computados (§7:178, §7:180). `items[]` = proyección de `CartItem`: `productId`, `productTitle`, `imageUrl`, `quantity`, `unitPrice`, `lineSubtotal`, `priceChanged` |
+| `CartDto` | `GET /api/carts` (y respuesta de `POST`/`PATCH`) | `id`, `items[]`, `subtotal`, `itemCount`, `total` | `subtotal`, `itemCount` y `total` son computados (ver §7). `items[]` = proyección de `CartItem`: `productId`, `productTitle`, `imageUrl`, `quantity`, `unitPrice`, `lineSubtotal`, `priceChanged` |
 | `AddCartItemRequest` | `POST /api/carts/items` | `productId`, `quantity` | El precio y el título se toman de `product-service`, nunca del cliente |
 | `UpdateCartItemRequest` | `PATCH /api/carts/items/{productId}` | `quantity` | El `productId` va en la ruta; rango `1..stock` |
 
@@ -133,20 +133,9 @@ No hay `JWT_SECRET`: el gateway valida el JWT (issuer/firma de Authorizer) y pro
 
 *Registro:* `spring.application.name=cartService` (Eureka).
 
-### 5.2 Spring profiles
+### 5.2 Perfiles y overrides
 
-| Profile | Uso |
-|---|---|
-| `local` | Desarrollo con `docker compose` |
-| `test` | Tests automatizados (Testcontainers) |
-| `k8s` | Despliegue en Kubernetes |
-
-### 5.3 Recursos Kubernetes (orientativo)
-
-| Recurso | Request | Limit | Notas |
-|---|---|---|---|
-| CPU | `250m` | `1000m` | — |
-| Memoria | `512Mi` | `768Mi` | JVM con `-XX:MaxRAMPercentage=75` |
+El servicio no declara perfiles Spring propios: la variación por entorno se resuelve con variables de entorno y con los valores por defecto de `application.properties`. El seeder valida `seeder.allowed-profiles` (`dev,test,local`) y está deshabilitado por defecto (`SEEDER_ENABLED=false`). No se versionan archivos de perfil ni secretos.
 
 ---
 
@@ -178,15 +167,101 @@ No hay `JWT_SECRET`: el gateway valida el JWT (issuer/firma de Authorizer) y pro
 
 ---
 
-## 7. Cobertura del wireframe
+## 7. Casos de uso y flujos
 
-Fuente: `docs/OpenPencil/LaTiendita.fig`, página "WireFrame".
+| Caso de uso | Flujo | Endpoints / eventos |
+|---|---|---|
+| Consultar el carrito | Recupera ítems, subtotales, contador y total del usuario autenticado | `GET /api/carts` |
+| Agregar un ítem | Valida existencia, precio y stock en `product-service`, persiste el snapshot y suma la cantidad si el producto ya estaba | `POST /api/carts/items` |
+| Actualizar cantidad | Revalida el stock disponible y actualiza la línea | `PATCH /api/carts/items/{productId}` |
+| Quitar un ítem | Elimina la línea del carrito | `DELETE /api/carts/items/{productId}` |
+| Vaciar el carrito | Elimina todos los ítems del usuario | `DELETE /api/carts` |
+| Refrescar precios | `PRODUCT_PRICE_CHANGED` actualiza el snapshot y marca `priceChanged`; el usuario ve el aviso antes de confirmar | Evento `PRODUCT_PRICE_CHANGED` |
+| Retirar productos dados de baja | `PRODUCT_DELETED` elimina el ítem para impedir comprar un producto inexistente | Evento `PRODUCT_DELETED` |
+| Confirmar la compra | El cliente envía los ítems a `POST /api/orders`; al confirmarse el pedido se vacía el carrito | `POST /api/orders` (otro servicio) + `DELETE /api/carts` |
 
-| Pantalla del wireframe | Endpoints / responsabilidades del servicio |
+---
+
+## 8. Seguridad
+
+El servicio se ejecuta detrás del API Gateway y no valida JWT por sí mismo. El gateway valida la firma HS256 y el `iss` de Authorizer, aplica las reglas de rol y reenvía la identidad en `X-User-Id`, `X-User-Email`, `X-User-Roles` y `X-Correlation-Id`. La política por ruta está en la columna **Auth** de §2.
+
+Controles aplicados:
+
+- **Confianza en el borde:** una petición que omita `X-User-Id` se rechaza con `403`; el identificador de usuario nunca se toma del body ni de un parámetro de la URL.
+- **Aislamiento por usuario:** todas las operaciones se resuelven contra el carrito del `X-User-Id` autenticado; no existe acceso a carritos de terceros.
+- **Sin rutas administrativas:** el servicio no expone operaciones de administración.
+- **Datos sensibles:** no se persisten credenciales ni datos de pago; sólo snapshots de catálogo (título, imagen, precio).
+- **Secretos:** las credenciales de base y de mensajería se inyectan por variables de entorno y no se versionan.
+
+---
+
+## 9. Observabilidad
+
+| Señal | Implementación |
 |---|---|
-| **Cart Wireframe** — lista de ítems (imagen, nombre, precio unitario, control de cantidad, subtotal por línea, quitar ítem) | `GET /api/carts`, `PATCH /api/carts/items/{productId}`, `DELETE /api/carts/items/{productId}` |
-| **Cart Wireframe** — resumen "Subtotal (4 productos) $ 56.279", envío y total | `GET /api/carts` aporta subtotal, contador de productos y total; el costo de envío lo resuelve `shipment-service` en el checkout (fuera de este servicio) |
-| **Cart Wireframe** — CTA continuar al checkout y fila de Steps (Carrito → Envío → Pago → Confirmación) | `GET /api/carts` como origen de ítems para `POST /api/orders`; vaciado del carrito (`DELETE /api/carts`) al confirmar el pedido |
-| **Header** (todas las pantallas) — zona Actions con ícono/contador de carrito | `GET /api/carts` → campo `itemCount` para el badge del contador |
-| **Product Detail** — botón "Agregar al carrito" (nombre, precio, stock, cantidad) | `POST /api/carts/items`: valida existencia, precio y stock contra `product-service` y persiste el ítem |
-| **Product Detail** — sección "Reviews", datos del catálogo, pedidos | No aplica: ver `review-service.md`, `product-service` y `order-service` |
+| Health | `GET /actuator/health` con grupos `liveness` y `readiness`; `readiness` incluye `db` |
+| Métricas | `GET /actuator/prometheus` y `/actuator/metrics`; tag `service=cartService` |
+| Métricas de seeder | `seeder.rows`, `seeder.runs`, `seeder.duration`, `seeder.last.success` |
+| Trazas | Exportación OTLP (`OTLP_TRACING_ENDPOINT`); muestreo configurable (`TRACING_SAMPLING_PROBABILITY`, default `0.1`) |
+| Logs | Salida estructurada `logstash` a consola; nivel por `LOGGING_LEVEL_ROOT` |
+| Correlación | `X-Correlation-Id` aceptado y propagado en llamadas salientes a `product-service` |
+| Apagado | `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` |
+
+---
+
+## 10. Pruebas
+
+| Nivel | Herramienta | Cobertura |
+|---|---|---|
+| Unitarias | JUnit 5 + Mockito | Reglas del carrito (`CartServiceTest`), consumo de eventos (`ProductEventsConsumerTest`) y generación de datos (`CartDataGeneratorTest`) |
+| Integración | Spring Boot Test + Testcontainers | API completa y persistencia (`CartApiIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
+
+```powershell
+Set-Location services/cart-service
+.\mvnw.cmd test
+```
+
+Las pruebas de integración requieren Docker (Testcontainers). Si el daemon no está disponible, la verificación se limita a compilación y pruebas unitarias.
+
+---
+
+## 11. Operación local
+
+| Aspecto | Valor |
+|---|---|
+| Servicio en Compose | `cart-service` |
+| Puerto interno | `8080` (no se publica en el host) |
+| Base de datos | `cart` (cluster PostgreSQL compartido `latiendita`) |
+| Dependencias de runtime | PostgreSQL, Kafka, Eureka, `product-service` |
+| Ruta en el gateway | `/api/carts/**` → `lb://cartService` |
+
+```powershell
+docker compose -f runtime/docker/compose.yaml up -d cart-service
+docker compose -f runtime/docker/compose.yaml logs -f cart-service
+curl http://localhost:8081/api/carts -H "Authorization: Bearer <token>"
+```
+
+Los seeds locales se habilitan con `SEEDER_ENABLED=true` y sólo se ejecutan en los perfiles `dev`, `test` o `local`.
+
+---
+
+## 12. Compatibilidad y evolución del contrato
+
+- **Versionado:** las rutas se versionan por prefijo; los cambios incompatibles requieren una ruta nueva.
+- **Cambios aditivos:** agregar campos opcionales a request o response no rompe consumidores; los clientes ignoran campos desconocidos.
+- **Eventos:** los payloads de `product-events` evolucionan de forma aditiva; los consumidores toleran campos nuevos y descartan mensajes malformados.
+- **Errores:** `ProblemDetail` y los códigos documentados son parte del contrato.
+- **Persistencia:** el esquema se mantiene con `ddl-auto=update`; todo cambio de columna debe ser retrocompatible.
+- **Snapshot de catálogo:** `product_title` y `image_url` se refrescan con los eventos; un cambio de formato de catálogo no requiere migrar el carrito.
+- **Deprecación:** un campo o endpoint obsoleto se mantiene al menos un ciclo de release y se anuncia en esta sección antes de retirarse.
+
+---
+
+## 13. Referencias
+
+- [`services/cart-service/src/main/resources/application.properties`](../../services/cart-service/src/main/resources/application.properties): configuración del servicio.
+- [`services/gateway/src/main/resources/application.properties`](../../services/gateway/src/main/resources/application.properties): rutas y políticas del borde.
+- [`runtime/docker/compose.yaml`](../../runtime/docker/compose.yaml): definición del runtime local.
+- [`runtime/docker/.env.example`](../../runtime/docker/.env.example): variables de entorno de referencia.
+- [`docs/microservicios/`](.): documentación del resto de los servicios.

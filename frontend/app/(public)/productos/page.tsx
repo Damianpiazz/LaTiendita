@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   title: "Productos",
 };
 
+// The catalog depends on the `q` search param and live catalog data.
+export const instant = false;
+
 type PageProps = {
   searchParams: Promise<{ q?: string | string[] }>;
 };

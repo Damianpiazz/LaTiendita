@@ -1,0 +1,1 @@
+Faltan pantallas: no hay frames de admin para Reportes, Configuración, Promociones/Cupones, Escribir reseña, Devoluciones, Envíos, Newsletter ni Facturas. Reportes y Configuración aparecen solo como labels de nav; Newsletter y Devoluciones solo en pantallas de tienda preexistentes. Esto coincide con el registro previo: los otros 10 frames nuevos fueron borrados intencionalmente.

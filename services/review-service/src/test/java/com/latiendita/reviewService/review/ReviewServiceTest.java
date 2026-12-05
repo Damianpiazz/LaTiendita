@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -93,14 +94,20 @@ class ReviewServiceTest {
     }
 
     @Test
-    void shouldCreatePendingReviewWhenCustomerPurchasedProduct() {
+    void shouldCreateApprovedReviewRecalculateRatingAndPublishApprovedEvent() {
         when(orderClient.findPurchases()).thenReturn(List.of(paidOrder()));
         when(reviewRepository.existsByCustomerIdAndProductId(CUSTOMER, PRODUCT_ID)).thenReturn(false);
+        ReviewEntity[] saved = new ReviewEntity[1];
         when(reviewRepository.save(any(ReviewEntity.class))).thenAnswer(invocation -> {
             ReviewEntity entity = invocation.getArgument(0);
             entity.setId(REVIEW_ID);
+            saved[0] = entity;
             return entity;
         });
+        when(reviewRepository.findAllByProductIdAndStatus(PRODUCT_ID, ReviewStatus.APPROVED))
+                .thenAnswer(invocation -> List.of(saved[0]));
+        when(productRatingRepository.save(any(ProductRatingEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         var created = reviewService.create(new CreateReviewRequest(PRODUCT_ID, 5, "Excelente", "Muy bueno"));
 
@@ -108,9 +115,19 @@ class ReviewServiceTest {
         assertThat(created.customerId()).isEqualTo(CUSTOMER);
         assertThat(created.orderId()).isEqualTo(ORDER_ID);
         assertThat(created.rating()).isEqualTo(5);
-        assertThat(created.status()).isEqualTo(ReviewStatus.PENDING);
+        assertThat(created.status()).isEqualTo(ReviewStatus.APPROVED);
         verify(productClient).requireExisting(PRODUCT_ID);
-        verifyNoInteractions(outboxWriter);
+        verify(productRatingRepository).save(argThat(rating -> rating.getProductId().equals(PRODUCT_ID)
+                && rating.getReviewCount() == 1
+                && rating.getAverage().compareTo(BigDecimal.valueOf(5)) == 0
+                && rating.getDistribution().get("5") == 1));
+        verify(outboxWriter).append(eq(REVIEW_EVENTS), eq(REVIEW_ID.toString()),
+                eq(ReviewService.REVIEW_APPROVED),
+                argThat(event -> event instanceof ReviewApprovedEvent approved
+                        && REVIEW_ID.equals(approved.reviewId())
+                        && PRODUCT_ID == approved.productId()
+                        && approved.rating() == 5
+                        && approved.reviewCount() == 1));
     }
 
     @Test

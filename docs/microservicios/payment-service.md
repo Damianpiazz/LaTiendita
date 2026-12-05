@@ -14,7 +14,7 @@ Todas las rutas son relativas a la raíz del servicio (ej. `http://paymentServic
 
 | Método | Ruta | Descripción | Request | Response | Auth |
 |---|---|---|---|---|---|
-| `GET` | `/actuator/health` | Health check para probes de Kubernetes | — | `200` `{ status }` | No |
+| `GET` | `/actuator/health` | Estado del servicio y de sus dependencias críticas | — | `200` `{ status }` | No |
 | `POST` | `/api/payments` | Crea el pago de un pedido: genera la preferencia en el proveedor y devuelve la `checkoutUrl` | `CreatePaymentRequest` | `201` PaymentResponse (+ header `Location`) | Sí |
 | `GET` | `/api/payments/{paymentId}` | Obtiene un pago por su ID | — | `200` PaymentResponse | Sí |
 | `GET` | `/api/payments` | Pagos del cliente autenticado (paginado: `page`, `size`, `sort`) | — | `200` Page&lt;PaymentResponse&gt; | Sí |
@@ -137,12 +137,12 @@ Detalle de los `409`: `DuplicatePaymentException` (pedido ya `PAID`), `InvalidSt
 
 ### 4.4 DTOs (contratos de API)
 
-Campos derivados de la entidad de §4.1 y de lo que consumen las pantallas de §7. Se omiten `idempotencyKey` y `version` (detalles internos).
+Campos derivados de la entidad de §4.1 y de los casos de uso de §7. Se omiten `idempotencyKey` y `version` (detalles internos).
 
 | DTO | Uso | Campos | Origen / nota |
 |---|---|---|---|
 | `CreatePaymentRequest` | `POST /api/payments` | `orderId` | El monto no se acepta del cliente: se toma de `order.total` |
-| `PaymentResponse` | `POST /api/payments`, `GET /api/payments[/{id}\|/order/{orderId}\|/reference/{externalReference}]` | `id`, `orderId`, `customerId`, `provider`, `status`, `amount`, `currency`, `preferenceId`, `checkoutUrl`, `externalReference`, `providerPaymentId`, `paymentMethodId`, `paymentType`, `statusDetail`, `paidAt`, `expiresAt`, `createdAt`, `updatedAt` | `checkoutUrl` alimenta el paso "Pago" (§7); `status`, `amount` y `paidAt` alimentan Admin Pagos (§7:220) |
+| `PaymentResponse` | `POST /api/payments`, `GET /api/payments[/{id}\|/order/{orderId}\|/reference/{externalReference}]` | `id`, `orderId`, `customerId`, `provider`, `status`, `amount`, `currency`, `preferenceId`, `checkoutUrl`, `externalReference`, `providerPaymentId`, `paymentMethodId`, `paymentType`, `statusDetail`, `paidAt`, `expiresAt`, `createdAt`, `updatedAt` | `checkoutUrl` alimenta el paso de pago; `status`, `amount` y `paidAt` alimentan el panel de pagos |
 | `AdminPaymentResponse` | `GET /api/payments/admin` | `id`, `orderNumber`, `customerId`, `provider`, `paymentMethodId`, `paymentType`, `paidAt`, `amount`, `status` | `orderNumber` es `externalReference`; `status` se expone como enum (`APPROVED`/`PENDING`/`REJECTED`/…). La entidad no guarda nombre ni email del cliente: no se inventan (S4) |
 | `AdminPaymentSummaryResponse` | `GET /api/payments/admin/summary` | `paymentsToClear`, `paymentsInReview`, `totalPayments`, `approvedCount`, `pendingCount`, `rejectedCount`, `approvedVolume`, `pendingVolume`, `rejectedVolume`, `approvalRate`, `approvalAttempts`, `rangeDays` | Extensión aditiva: los dos primeros conservan su valor *all-time* para Admin Resumen; el resto se calcula en la ventana `days` |
 
@@ -176,20 +176,9 @@ Campos derivados de la entidad de §4.1 y de lo que consumen las pantallas de §
 
 Nota: este servicio **no** recibe `JWT_SECRET`; la validación del token la hace el gateway (patrón del repo). Los datos de trazabilidad (`TRACING_SAMPLING_PROBABILITY`, `OTLP_TRACING_ENDPOINT`) y el shutdown gracioso (`server.shutdown=graceful`) están en `application.properties`.
 
-### 5.2 Spring profiles
+### 5.2 Perfiles y overrides
 
-| Profile | Uso |
-|---|---|
-| `local` | Desarrollo con `docker compose` |
-| `test` | Tests automatizados (Testcontainers, `TestcontainersConfiguration`) |
-| `k8s` | Despliegue en Kubernetes |
-
-### 5.3 Recursos Kubernetes (orientativo)
-
-| Recurso | Request | Limit | Notas |
-|---|---|---|---|
-| CPU | `250m` | `1000m` | — |
-| Memoria | `512Mi` | `768Mi` | JVM con `-XX:MaxRAMPercentage=75` |
+El servicio no declara perfiles Spring propios: la variación por entorno se resuelve con variables de entorno y con los valores por defecto de `application.properties`. El seeder valida `seeder.allowed-profiles` (`dev,test,local`) y está deshabilitado por defecto (`SEEDER_ENABLED=false`). El proveedor de pagos se selecciona con `PAYMENT_PROVIDER` y las credenciales de Mercado Pago se inyectan por variables de entorno. No se versionan archivos de perfil ni secretos.
 
 ---
 
@@ -225,21 +214,114 @@ Consumidor existente: `order-service` (`PaymentApprovedConsumer`) reacciona a `P
 
 ---
 
-## 7. Cobertura del wireframe
+## 7. Casos de uso y flujos
 
-| Pantalla del wireframe | Endpoints / responsabilidades del servicio |
-|---|---|
-| **Checkout — paso "Pago"** (tras "Continuar al pago" del resumen de envío) | `POST /api/payments` crea el pago del pedido y devuelve `checkoutUrl` para redirigir al proveedor; `GET /api/payments/reference/{orderNumber}` resuelve el pago en las páginas de retorno; `POST /api/webhooks/mercado-pago` confirma la aprobación y publica `PAYMENT_APPROVED` |
-| **Checkout — estados del pago y confirmación hacia el pedido** | Transiciones de `PaymentStatus` y mapeo del proveedor con `MercadoPagoStatusMapper` (`approved`, `rejected`, `cancelled`, `expired`, `pending/authorized/in_process/in_mediation`); eventos `PAYMENT_APPROVED` / `PAYMENT_REJECTED` / `PAYMENT_CANCELLED` en `payment-events` |
-| **Admin Pagos — tabla/lista de pagos con estados** | `GET /api/payments/admin` devuelve `Page<AdminPaymentResponse>` de **todos** los clientes con `q` sobre `orderNumber`/`customerId` (case-insensitive), `status`, `days` sobre `createdAt` (default `30`) y paginación Spring 0-based (`page`, `size`, `sort`). `sort=orderNumber` es alias de la columna `externalReference`; también acepta propiedades de la entidad (`createdAt`, `paidAt`, `amount`, …). Sin rol `admin` → `403`. `GET /api/payments` sigue limitado al cliente autenticado |
-| **Admin Pagos — KPIs "Cobrado (30 días)", "Pendiente de acreditación", "Rechazados", "Tasa de aprobación"** | `GET /api/payments/admin/summary?days=30` devuelve conteos y volúmenes por estado dentro de la ventana, más `approvalAttempts = approvedCount + rejectedCount` y `approvalRate = round(approvedCount / approvalAttempts * 100)` (entero). `paymentsToClear` (suma de `APPROVED`) y `paymentsInReview` (conteo de `PENDING`) se mantienen *all-time* y sin cambios para Admin Resumen |
-| **Admin Resumen — KPI "Pagos a acreditar" y "Pedidos pendientes — 4 sin pago acreditado"** | Pagos a acreditar: mismo endpoint admin propuesto. Pedidos sin acreditar: corresponde a pedidos en `PENDING` en `order-service`; este servicio aporta el estado real del pago que los explica |
-| **Admin Pedidos — estados del pedido derivados del pago (`Pendiente` → `Pagado`)** | `PAYMENT_APPROVED` → `PaymentApprovedConsumer` (order-service) cambia `PENDING` → `PAID`; `PAYMENT_REJECTED`/`PAYMENT_CANCELLED` quedan publicados para los efectos aún no implementados (notificación/reintento) |
+| Caso de uso | Flujo | Endpoints / eventos |
+|---|---|---|
+| Crear un pago | Valida pedido, pertenencia y estado en `order-service`; crea el pago en `PENDING` con `idempotencyKey = orderNumber` y devuelve la `checkoutUrl` del proveedor | `POST /api/payments` → `PAYMENT_CREATED` |
+| Consultar pagos propios | Lista paginada de pagos del cliente autenticado | `GET /api/payments` |
+| Consultar un pago | Devuelve un pago por ID, por pedido o por `externalReference` (usado en las páginas de retorno) | `GET /api/payments/{paymentId}`, `/order/{orderId}`, `/reference/{externalReference}` |
+| Confirmar el pago | El webhook valida la firma HMAC, registra la notificación en el inbox y consulta el pago al proveedor; traduce el estado y publica el evento | `POST /api/webhooks/mercado-pago` → `PAYMENT_APPROVED` / `PAYMENT_REJECTED` / `PAYMENT_CANCELLED` |
+| Reintentar un webhook fallido | Las notificaciones `FAILED` se reintentan; las `PROCESSED` o `IGNORED` no se vuelven a aplicar | Inbox `payment_events` |
+| Panel de pagos | Listado global con filtros por texto, estado y rango de días | `GET /api/payments/admin?q=&status=&days=` |
+| KPIs de pagos | Conteos y volúmenes por estado en la ventana solicitada, más tasa de aprobación | `GET /api/payments/admin/summary?days=` |
+| Confirmar el pedido | `order-service` consume `PAYMENT_APPROVED` y pasa el pedido de `PENDING` a `PAID` | Evento `PAYMENT_APPROVED` |
 
-Notas de integración de Admin Pagos:
+Notas de integración del panel de pagos:
 
 - La paginación es 0-based en Spring; la UI convierte su página 1-based con `Math.max(0, uiPage - 1)`.
 - El rango de días filtra por `createdAt` (campo siempre presente); `rangeDays` devuelve el valor efectivo aplicado. Un `days` ausente, `0` o negativo usa el default `30` (`PaymentService.DEFAULT_ADMIN_RANGE_DAYS`).
 - En el listado no se expone nombre ni email del cliente: `PaymentEntity` no los persiste y no se agregó una llamada a `customer-service`.
+
+---
+
+## 8. Seguridad
+
+El servicio se ejecuta detrás del API Gateway y no valida JWT por sí mismo. El gateway valida la firma HS256 y el `iss` de Authorizer, aplica las reglas de rol y reenvía la identidad en `X-User-Id`, `X-User-Email`, `X-User-Roles` y `X-Correlation-Id`.
+
+Controles aplicados:
+
+- **Identidad obligatoria:** una petición sin `X-User-Id` se rechaza con `401`; los headers de identidad se pisan con los claims del token.
+- **Propiedad del pago:** un cliente sólo puede consultar sus propios pagos; el acceso a pagos de terceros devuelve `403`.
+- **Autorización administrativa:** `/api/payments/admin/**` exige el rol `admin`, verificado en el servicio con `CurrentUser.requireAdmin()` además del gateway.
+- **Webhooks sin JWT:** `/api/webhooks/**` está excluido del rate limiting del gateway y se autentica con firma HMAC-SHA256 sobre `id:[data.id];request-id:[x-request-id];ts:[ts];`; sin secreto o con firma inválida la notificación se registra como `IGNORED` y se descarta.
+- **Idempotencia:** `idempotency_key` y `(provider, provider_payment_id)` impiden aplicar dos veces el mismo cobro; el inbox descarta notificaciones repetidas.
+- **Integridad de monto:** el monto del proveedor debe coincidir con el registrado; una diferencia se rechaza con `400`.
+- **Secretos:** credenciales de Mercado Pago, base y mensajería se inyectan por variables de entorno y no se versionan.
+
+---
+
+## 9. Observabilidad
+
+| Señal | Implementación |
+|---|---|
+| Health | `GET /actuator/health` con grupos `liveness` y `readiness`; `readiness` incluye `db` |
+| Métricas | `GET /actuator/prometheus` y `/actuator/metrics`; tag `service=paymentService` |
+| Trazas | Exportación OTLP (`OTLP_TRACING_ENDPOINT`); muestreo configurable (`TRACING_SAMPLING_PROBABILITY`, default `0.1`) |
+| Logs | Salida estructurada `logstash` a consola; nivel por `LOGGING_LEVEL_ROOT` |
+| Correlación | `X-Correlation-Id` aceptado y propagado (`CorrelationIdFilter` + `CorrelationIdInterceptor`) |
+| Inbox | `payment_events` con estado, intentos y último error por notificación |
+| Outbox | `outbox_events` con estado, intentos y último error; relay periódico |
+| Apagado | `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` |
+
+---
+
+## 10. Pruebas
+
+| Nivel | Herramienta | Cobertura |
+|---|---|---|
+| Unitarias | JUnit 5 + Mockito | Reglas de pago y estados (`PaymentServiceTest`, `PaymentStatusTest`), webhook y firma (`WebhookServiceTest`, `WebhookSignatureValidatorTest`), mapeo del proveedor (`MercadoPagoStatusMapperTest`), cliente de pedidos (`OrderClientTest`) y generación de datos (`PaymentDataGeneratorTest`) |
+| Integración | Spring Boot Test + Testcontainers | API de pagos (`PaymentApiIntegrationTest`), API admin (`AdminPaymentApiIntegrationTest`), mensajería y outbox (`PaymentMessagingIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
+
+```powershell
+Set-Location services/payment-service
+.\mvnw.cmd test
+```
+
+Las pruebas de integración requieren Docker (Testcontainers). Si el daemon no está disponible, la verificación se limita a compilación y pruebas unitarias.
+
+---
+
+## 11. Operación local
+
+| Aspecto | Valor |
+|---|---|
+| Servicio en Compose | `payment-service` |
+| Puerto interno | `8080` (no se publica en el host) |
+| Base de datos | `payment` (cluster PostgreSQL compartido `latiendita`) |
+| Dependencias de runtime | PostgreSQL, Kafka, Eureka, `order-service`, API de Mercado Pago |
+| Ruta en el gateway | `/api/payments/**` y `/api/webhooks/**` → `lb://paymentService` |
+
+```powershell
+docker compose -f runtime/docker/compose.yaml up -d payment-service
+docker compose -f runtime/docker/compose.yaml logs -f payment-service
+curl http://localhost:8081/api/payments -H "Authorization: Bearer <token>"
+```
+
+Mercado Pago requiere `MERCADO_PAGO_ACCESS_TOKEN`, `MERCADO_PAGO_WEBHOOK_SECRET` y una `MERCADO_PAGO_NOTIFICATION_URL` pública (túnel ngrok del gateway) para recibir webhooks. Sin token, la creación de preferencias responde `503`; sin secreto, los webhooks se descartan.
+
+---
+
+## 12. Compatibilidad y evolución del contrato
+
+- **Versionado:** las rutas se versionan por prefijo; los cambios incompatibles requieren una ruta nueva.
+- **Cambios aditivos:** `AdminPaymentSummaryResponse` creció con campos aditivos; los consumidores ignoran campos desconocidos.
+- **Estados:** el enum `PaymentStatus` puede crecer; los consumidores deben ignorar estados desconocidos en lugar de fallar.
+- **Eventos:** los payloads de `payment-events` evolucionan de forma aditiva; los consumidores toleran campos nuevos y descartan mensajes malformados.
+- **Webhooks:** el contrato de firma y el inbox son parte del contrato; un cambio de proveedor requiere un adaptador nuevo.
+- **Errores:** `ProblemDetail` y los códigos documentados son parte del contrato.
+- **Persistencia:** el esquema se mantiene con `ddl-auto=update`; todo cambio de columna debe ser retrocompatible.
+- **Deprecación:** un campo o endpoint obsoleto se mantiene al menos un ciclo de release y se anuncia en esta sección antes de retirarse.
+
+---
+
+## 13. Referencias
+
+- [`services/payment-service/src/main/resources/application.properties`](../../services/payment-service/src/main/resources/application.properties): configuración del servicio.
+- [`services/payment-service/src/main/java/com/latiendita/paymentService/webhook`](../../services/payment-service/src/main/java/com/latiendita/paymentService/webhook): validación de firma y procesamiento de webhooks.
+- [`services/gateway/src/main/resources/application.properties`](../../services/gateway/src/main/resources/application.properties): rutas del gateway y exclusión de `/api/webhooks/**`.
+- [`runtime/docker/compose.yaml`](../../runtime/docker/compose.yaml): definición del runtime local.
+- [`runtime/docker/.env.example`](../../runtime/docker/.env.example): credenciales y URLs de Mercado Pago.
+- [`docs/microservicios/`](.): documentación del resto de los servicios.
 
 Nota de integración: el monto cobrado es `order.total`, que hoy suma solo los ítems del pedido (ver nota de integración en `shipment-service.md`).

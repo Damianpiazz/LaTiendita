@@ -24,13 +24,13 @@ La identidad llega propagada por el gateway en los headers `X-User-Id` (claim `s
 
 | Método | Ruta | Descripción | Request | Response | Auth |
 |---|---|---|---|---|---|
-| `GET` | `/actuator/health` | Health check para probes de Kubernetes | — | `200` `{ status }` | No |
+| `GET` | `/actuator/health` | Estado del servicio y de sus dependencias críticas | — | `200` `{ status }` | No |
 | `POST` | `/api/customers` | Alta idempotente del perfil en el primer login (clave = `X-User-Id`); crea el registro si no existe | `CreateCustomerRequest` | `201`/`200` CustomerDto | Sí (cliente) |
 | `GET` | `/api/customers/me` | Obtiene el perfil del cliente autenticado | — | `200` CustomerDto | Sí (cliente) |
 | `PATCH` | `/api/customers/me` | Actualiza datos de contacto (nombre, apellido, teléfono) | `UpdateCustomerRequest` | `200` CustomerDto | Sí (cliente) |
 | `GET` | `/api/customers` | Listado histórico de clientes (paginado; filtros por nombre, email y estado); contrato sin cambios | — (query params) | `200` `Page<CustomerSummaryDto>` | Sí (admin) |
 | `GET` | `/api/customers/admin` | Listado de Admin Clientes con `name`, `email`, `phone`, `status`, `segment`, `sort`, `page` y `size` | — (query params) | `200` `Page<AdminCustomerResponse>` | Sí (admin) |
-| `GET` | `/api/customers/admin/summary` | KPIs del wireframe con los mismos filtros que el listado (incluye `phone`) | — (query params) | `200` `AdminCustomerSummaryResponse` | Sí (admin) |
+| `GET` | `/api/customers/admin/summary` | KPIs del panel con los mismos filtros que el listado (incluye `phone`) | — (query params) | `200` `AdminCustomerSummaryResponse` | Sí (admin) |
 | `GET` | `/api/customers/admin/export.csv` | Exportación CSV con el mismo filtrado y orden (incluye `phone`) | — (query params) | `200` `text/csv` | Sí (admin) |
 | `GET` | `/api/customers/{id}` | Detalle de un cliente para Admin Clientes (datos, estado y actividad) | — | `200` CustomerDto | Sí (admin) |
 | `PUT` | `/api/customers/me/newsletter` | Suscribe o da de baja de la newsletter, registrando el consentimiento | `NewsletterRequest` | `200` NewsletterDto | Sí (cliente) |
@@ -39,8 +39,8 @@ La identidad llega propagada por el gateway en los headers `X-User-Id` (claim `s
 
 ### 2.1 Reglas de Admin Clientes
 
-- `segment`: `sin-compras` si `orderCount == 0`; si no, `recurrente` si `orderCount >= 2`; si no, `nueva` si `createdAt` está en los últimos 30 días; si no, `activa` para `ACTIVE` o `inactiva` para `SUSPENDED`. `sin-compras` se evalúa primero y se mantiene distinto de `SUSPENDED`: el badge del wireframe muestra `Inactiva`, pero el filtro `Sin compras` usa su propio segmento. En JSON se serializa en minúsculas.
-- `phone`: filtro dedicado sobre `CustomerEntity.phone` con el mismo patrón `LIKE` recortado y en minúsculas que `email`; `/summary` y `/export.csv` aceptan el mismo `phone`. El parámetro `name` es de búsqueda libre y coincide con `firstName`, `lastName`, `email` o `phone`. Cuando `name`, `email` y `phone` reciben el mismo término —como hace el único cuadro de búsqueda del wireframe— se trata como una sola búsqueda libre (OR) y no como tres filtros AND; valores distintos en `email` o `phone` conservan su significado estrecho.
+- `segment`: `sin-compras` si `orderCount == 0`; si no, `recurrente` si `orderCount >= 2`; si no, `nueva` si `createdAt` está en los últimos 30 días; si no, `activa` para `ACTIVE` o `inactiva` para `SUSPENDED`. `sin-compras` se evalúa primero y se mantiene distinto de `SUSPENDED`: el panel muestra `Inactiva` para suspendidos, pero el filtro `Sin compras` usa su propio segmento. En JSON se serializa en minúsculas.
+- `phone`: filtro dedicado sobre `CustomerEntity.phone` con el mismo patrón `LIKE` recortado y en minúsculas que `email`; `/summary` y `/export.csv` aceptan el mismo `phone`. El parámetro `name` es de búsqueda libre y coincide con `firstName`, `lastName`, `email` o `phone`. Cuando `name`, `email` y `phone` reciben el mismo término —como hace el único cuadro de búsqueda del panel— se trata como una sola búsqueda libre (OR) y no como tres filtros AND; valores distintos en `email` o `phone` conservan su significado estrecho.
 - `orderCount`, `totalSpent` y `lastPurchaseAt` llegan de `GET /api/orders/admin/customers/stats`; los pedidos `CANCELLED` quedan excluidos. Un cliente sin pedidos no cancelados recibe ceros y `lastPurchaseAt = null`.
 - `summary` sin filtros toma `recurring` y `averageTicket` de `GET /api/orders/admin/customers/summary`. Con cualquier filtro, ambos se recalculan a partir de las estadísticas de los clientes filtrados. `averageTicket` = total gastado / cantidad de clientes con al menos un pedido.
 - Si `order-service` no responde, el cliente HTTP registra `warn` y degrada a listas vacías o ceros; nunca inventa pedidos ni modifica los datos del cliente.
@@ -150,20 +150,9 @@ No hay `JWT_SECRET`: el gateway valida el JWT (firma HS256 e issuer de Authorize
 
 *Registro:* `spring.application.name=customerService` (Eureka).
 
-### 5.2 Spring profiles
+### 5.2 Perfiles y overrides
 
-| Profile | Uso |
-|---|---|
-| `local` | Desarrollo con `docker compose` |
-| `test` | Tests automatizados (Testcontainers) |
-| `k8s` | Despliegue en Kubernetes |
-
-### 5.3 Recursos Kubernetes (orientativo)
-
-| Recurso | Request | Limit | Notas |
-|---|---|---|---|
-| CPU | `250m` | `1000m` | — |
-| Memoria | `512Mi` | `768Mi` | JVM con `-XX:MaxRAMPercentage=75` |
+El servicio no declara perfiles Spring propios: la variación por entorno se resuelve con variables de entorno y con los valores por defecto de `application.properties`. El seeder valida `seeder.allowed-profiles` (`dev,test,local`) y está deshabilitado por defecto (`SEEDER_ENABLED=false`). No se versionan archivos de perfil ni secretos.
 
 ---
 
@@ -196,15 +185,104 @@ No hay `JWT_SECRET`: el gateway valida el JWT (firma HS256 e issuer de Authorize
 
 ---
 
-## 7. Cobertura del wireframe
+## 7. Casos de uso y flujos
 
-Fuente: `docs/OpenPencil/LaTiendita.fig`, página "WireFrame".
+| Caso de uso | Flujo | Endpoints / eventos |
+|---|---|---|
+| Alta del perfil | En el primer login se crea el perfil de forma idempotente con clave `X-User-Id`; si ya existe, devuelve el existente | `POST /api/customers` → `CUSTOMER_CREATED` |
+| Alta desde Authorizer | `USER_REGISTERED` crea el perfil cuando Authorizer publica el evento; el camino es idempotente respecto de la API | Evento `USER_REGISTERED` |
+| Consultar el perfil | Devuelve los datos del cliente autenticado | `GET /api/customers/me` |
+| Actualizar datos de contacto | Actualiza nombre, apellido y teléfono | `PATCH /api/customers/me` |
+| Gestionar la newsletter | Suscribe con consentimiento explícito o da de baja de inmediato | `PUT /api/customers/me/newsletter` |
+| Panel de clientes | Listado con filtros por nombre, email, teléfono, estado y segmento, con KPIs y exportación CSV | `GET /api/customers/admin`, `/admin/summary`, `/admin/export.csv` |
+| Detalle de cliente | Devuelve datos, estado y actividad del cliente para el panel | `GET /api/customers/{id}` |
+| Clientes sin pedidos o con `order-service` caído | Los agregados de pedidos degradan a ceros y listas vacías con log `warn`; nunca se inventan pedidos | Integración con `order-service` |
 
-| Pantalla del wireframe | Endpoints / responsabilidades del servicio |
+---
+
+## 8. Seguridad
+
+El servicio se ejecuta detrás del API Gateway y no valida JWT por sí mismo. El gateway valida la firma HS256 y el `iss` de Authorizer, aplica las reglas de rol y reenvía la identidad en `X-User-Id`, `X-User-Email`, `X-User-Roles` y `X-Correlation-Id`.
+
+Controles aplicados:
+
+- **Identidad obligatoria:** el perfil se resuelve por el `sub` de Authorizer (`X-User-Id`); no se acepta un identificador de usuario del body.
+- **Propiedad del perfil:** `GET`/`PATCH /api/customers/me` y la newsletter operan únicamente sobre el cliente autenticado.
+- **Autorización administrativa:** `GET /api/customers`, `/api/customers/admin/**` y `GET /api/customers/{id}` exigen el rol `admin`, validado en el gateway.
+- **Sin credenciales:** el servicio nunca recibe, almacena ni valida contraseñas ni hashes; esa responsabilidad pertenece a Authorizer.
+- **Datos sensibles:** no se exponen direcciones (viven en `shipment-service`) ni campos internos como `deletedAt`.
+- **Secretos:** las credenciales de base y de mensajería se inyectan por variables de entorno y no se versionan.
+
+---
+
+## 9. Observabilidad
+
+| Señal | Implementación |
 |---|---|
-| `Register` / `Login` (tarjeta «Auth card») | Solo el perfil: alta idempotente en el primer login con `POST /api/customers` (clave = `sub`). Las credenciales y la contraseña las maneja Authorizer: fuera del alcance |
-| `Password Recovery` (tarjeta «Auth card») | Sin implementación en este servicio; la recuperación de contraseña es responsabilidad de Authorizer |
-| `Home` (sección Newsletter) | Suscripción y baja con consentimiento: `PUT /api/customers/me/newsletter` |
-| `Admin → Clientes` (panel junto a Resumen, Productos, Categorías, Pedidos y Pagos) | Listado, KPIs, CSV y detalle: `GET /api/customers/admin`, `/admin/summary`, `/admin/export.csv` y `GET /api/customers/{id}`; segmentos y métricas derivadas de agregados reales de pedidos (§2.1) |
-| `Checkout` / perfil (datos de contacto) | Consulta y actualización: `GET /api/customers/me`, `PATCH /api/customers/me` |
-| `Product Detail`, `Cart`, `Listings`, `Pagos` | No aplica a este servicio (sin responsabilidad propuesta) |
+| Health | `GET /actuator/health` con grupos `liveness` y `readiness`; `readiness` incluye `db` |
+| Métricas | `GET /actuator/prometheus` y `/actuator/metrics`; tag `service=customerService` |
+| Trazas | Exportación OTLP (`OTLP_TRACING_ENDPOINT`); muestreo configurable (`TRACING_SAMPLING_PROBABILITY`, default `0.1`) |
+| Logs | Salida estructurada `logstash` a consola; nivel por `LOGGING_LEVEL_ROOT` |
+| Correlación | `X-Correlation-Id` aceptado y propagado en llamadas salientes a `order-service` |
+| Degradación | Si `order-service` no responde, se registra `warn` y los agregados se resuelven con ceros o listas vacías |
+| Outbox | `customer-events` se publica vía outbox con relay y reintentos |
+| Apagado | `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` |
+
+---
+
+## 10. Pruebas
+
+| Nivel | Herramienta | Cobertura |
+|---|---|---|
+| Unitarias | JUnit 5 + Mockito | Reglas del perfil (`CustomerServiceTest`), newsletter (`NewsletterSubscriptionServiceTest`), panel y CSV (`AdminCustomerServiceTest`, `AdminCustomerControllerTest`), consumo de `USER_REGISTERED` (`UserRegisteredConsumerTest`), cliente de pedidos (`RestOrderClientTest`), outbox (`OutboxRelayTest`) y generación de datos (`CustomerDataGeneratorTest`) |
+| Integración | Spring Boot Test + Testcontainers | API completa (`CustomerApiIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
+
+```powershell
+Set-Location services/customer-service
+.\mvnw.cmd test
+```
+
+Las pruebas de integración requieren Docker (Testcontainers). Si el daemon no está disponible, la verificación se limita a compilación y pruebas unitarias.
+
+---
+
+## 11. Operación local
+
+| Aspecto | Valor |
+|---|---|
+| Servicio en Compose | `customer-service` |
+| Puerto interno | `8080` (no se publica en el host) |
+| Base de datos | `customer` (cluster PostgreSQL compartido `latiendita`) |
+| Dependencias de runtime | PostgreSQL, Kafka, Eureka, `order-service` |
+| Ruta en el gateway | `/api/customers/**` → `lb://customerService` |
+
+```powershell
+docker compose -f runtime/docker/compose.yaml up -d customer-service
+docker compose -f runtime/docker/compose.yaml logs -f customer-service
+curl http://localhost:8081/api/customers/me -H "Authorization: Bearer <token>"
+```
+
+El alta del perfil puede ocurrir por `POST /api/customers` o por el evento `USER_REGISTERED` de Authorizer; ambos caminos son idempotentes. Los seeds locales se habilitan con `SEEDER_ENABLED=true` y sólo se ejecutan en los perfiles `dev`, `test` o `local`.
+
+---
+
+## 12. Compatibilidad y evolución del contrato
+
+- **Versionado:** las rutas se versionan por prefijo; los cambios incompatibles requieren una ruta nueva.
+- **Contrato histórico:** `GET /api/customers` y `CustomerSummaryDto` se conservan sin cambios; `/api/customers/admin/**` es aditivo.
+- **Segmentos:** `segment` es derivado y puede evolucionar; los clientes deben tolerar valores nuevos.
+- **Agregados de pedidos:** `orderCount`, `totalSpent` y `lastPurchaseAt` provienen de `order-service`; si cambia su contrato, se adapta este servicio sin alterar el DTO expuesto.
+- **Eventos:** los payloads de `customer-events` y `user-events` evolucionan de forma aditiva.
+- **Errores:** `ProblemDetail` y los códigos documentados son parte del contrato.
+- **Persistencia:** el esquema se mantiene con `ddl-auto=update`; todo cambio de columna debe ser retrocompatible.
+- **Deprecación:** un campo o endpoint obsoleto se mantiene al menos un ciclo de release y se anuncia en esta sección antes de retirarse.
+
+---
+
+## 13. Referencias
+
+- [`services/customer-service/src/main/resources/application.properties`](../../services/customer-service/src/main/resources/application.properties): configuración del servicio.
+- [`services/gateway/src/main/java/com/latiendita/gateway/security/SecurityConfig.java`](../../services/gateway/src/main/java/com/latiendita/gateway/security/SecurityConfig.java): política de autorización del borde.
+- [`runtime/docker/compose.yaml`](../../runtime/docker/compose.yaml): definición del runtime local.
+- [`runtime/docker/.env.example`](../../runtime/docker/.env.example): variables de entorno de referencia.
+- [`docs/microservicios/`](.): documentación del resto de los servicios.

@@ -32,6 +32,11 @@ function statusOf(error: unknown): number | undefined {
   return undefined;
 }
 
+/** Real product ids are numeric; mock mode uses slugs, which must stay strings. */
+function parseProductId(value: string): string | number {
+  return /^\d+$/.test(value) ? Number(value) : value;
+}
+
 export async function createReview(
   _prevState: ReviewActionState,
   formData: FormData,
@@ -58,7 +63,7 @@ export async function createReview(
   try {
     await httpClient.post(
       "/api/reviews",
-      { productId: Number(productId), rating, title, body },
+      { productId: parseProductId(productId), rating, title, body },
       { headers },
     );
   } catch (error) {
@@ -81,7 +86,7 @@ export async function createReview(
   if (slug) revalidatePath(`/productos/${slug}`);
   revalidatePath("/mi-cuenta");
 
-  return { ok: true, message: "Reseña enviada. Se publicará después de la moderación." };
+  return { ok: true, message: "Reseña publicada." };
 }
 
 export async function markReviewHelpful(

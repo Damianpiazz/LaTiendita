@@ -84,7 +84,7 @@ class ReviewApiIntegrationTest {
         mockMvc.perform(get("/api/reviews/me").header("X-User-Id", CUSTOMER))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(id))
-                .andExpect(jsonPath("$[0].status").value("pending"));
+                .andExpect(jsonPath("$[0].status").value("approved"));
 
         mockMvc.perform(get("/api/reviews/me").header("X-User-Id", "another-customer"))
                 .andExpect(status().isOk())
@@ -92,31 +92,12 @@ class ReviewApiIntegrationTest {
     }
 
     @Test
-    void shouldCreateReviewAndExposeItOnlyAfterApproval() throws Exception {
+    void shouldExposeReviewImmediatelyAndAllowAdminTakeDown() throws Exception {
         String id = createReview();
 
         mockMvc.perform(get("/api/reviews").param("productId", "42"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content").isEmpty());
-
-        mockMvc.perform(get("/api/admin/reviews")
-                        .param("status", "pending")
-                        .header("X-User-Id", "admin-1")
-                        .header("X-User-Roles", "admin"))
-                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(id))
-                .andExpect(jsonPath("$.content[0].status").value("pending"));
-
-        mockMvc.perform(patch("/api/admin/reviews/{id}/status", id)
-                        .header("X-User-Id", "admin-1")
-                        .header("X-User-Roles", "admin")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(new ModerateReviewRequest("approved", null))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("approved"));
-
-        mockMvc.perform(get("/api/reviews").param("productId", "42"))
-                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].status").value("approved"));
 
         mockMvc.perform(get("/api/reviews/summary").param("productId", "42"))
@@ -124,6 +105,40 @@ class ReviewApiIntegrationTest {
                 .andExpect(jsonPath("$.average").value(5.00))
                 .andExpect(jsonPath("$.reviewCount").value(1))
                 .andExpect(jsonPath("$.distribution.5").value(1));
+
+        mockMvc.perform(get("/api/admin/reviews")
+                        .param("status", "approved")
+                        .header("X-User-Id", "admin-1")
+                        .header("X-User-Roles", "admin"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].status").value("approved"));
+
+        mockMvc.perform(patch("/api/admin/reviews/{id}/status", id)
+                        .header("X-User-Id", "admin-1")
+                        .header("X-User-Roles", "admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(new ModerateReviewRequest("rejected", "spam"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("rejected"))
+                .andExpect(jsonPath("$.moderationReason").value("spam"));
+
+        mockMvc.perform(get("/api/reviews").param("productId", "42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+
+        mockMvc.perform(get("/api/reviews/summary").param("productId", "42"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.average").value(0.00))
+                .andExpect(jsonPath("$.reviewCount").value(0));
+
+        mockMvc.perform(get("/api/admin/reviews")
+                        .param("status", "rejected")
+                        .header("X-User-Id", "admin-1")
+                        .header("X-User-Roles", "admin"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].moderationReason").value("spam"));
     }
 
     @Test
@@ -137,7 +152,6 @@ class ReviewApiIntegrationTest {
     @Test
     void shouldRejectDuplicateHelpfulVoteWithConflict() throws Exception {
         String id = createReview();
-        approve(id);
 
         mockMvc.perform(post("/api/reviews/{id}/helpful", id).header("X-User-Id", "voter-1"))
                 .andExpect(status().isOk())
@@ -154,18 +168,9 @@ class ReviewApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(new CreateReviewRequest(42L, 5, "Excelente", "Muy bueno"))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("pending"))
+                .andExpect(jsonPath("$.status").value("approved"))
                 .andReturn();
         return objectMapper.readTree(response.getResponse().getContentAsString()).get("id").asText();
-    }
-
-    private void approve(String id) throws Exception {
-        mockMvc.perform(patch("/api/admin/reviews/{id}/status", id)
-                        .header("X-User-Id", "admin-1")
-                        .header("X-User-Roles", "admin")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body(new ModerateReviewRequest("approved", null))))
-                .andExpect(status().isOk());
     }
 
     private String body(Object value) throws Exception {

@@ -11,14 +11,28 @@ export type MockRouteContext = {
   params: Record<string, string>;
   /** Serialized request body, so mutation routes can answer like the API. */
   data: unknown;
+  /** Lowercased request headers, mirroring gateway propagation in mock mode. */
+  headers: Record<string, string>;
 };
 
 export type MockRoute = {
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "POST" | "PUT" | "PATCH";
   /** Static path or a pattern with `:param` segments, e.g. `/products/:slug`. */
   path: string;
+  /** Successful response status; defaults to 200. */
+  status?: number;
   handler: (context: MockRouteContext) => unknown;
 };
+
+/** Thrown by mock handlers to reproduce a real HTTP error response. */
+export class MockHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly payload: unknown,
+  ) {
+    super(`Mock HTTP ${status}`);
+  }
+}
 
 function resolveBaseUrl(baseUrl: string | undefined): string {
   return baseUrl && /^https?:\/\//.test(baseUrl) ? baseUrl : "http://mock.local";
@@ -52,6 +66,16 @@ function matchPath(pattern: string, pathname: string): Record<string, string> | 
   return params;
 }
 
+function statusText(status: number): string {
+  if (status === 200) return "OK";
+  if (status === 201) return "Created";
+  if (status === 400) return "Bad Request";
+  if (status === 403) return "Forbidden";
+  if (status === 404) return "Not Found";
+  if (status === 409) return "Conflict";
+  return "Error";
+}
+
 function buildResponse<T>(
   config: InternalAxiosRequestConfig,
   data: T,
@@ -60,11 +84,28 @@ function buildResponse<T>(
   return {
     data,
     status,
-    statusText: status === 200 ? "OK" : "Error",
+    statusText: statusText(status),
     headers: {},
     config,
     request: {},
   };
+}
+
+function readHeaders(
+  headers: InternalAxiosRequestConfig["headers"] | undefined,
+): Record<string, string> {
+  if (!headers) return {};
+
+  const raw = typeof (headers as { toJSON?: () => object }).toJSON === "function"
+    ? (headers as { toJSON: () => Record<string, unknown> }).toJSON()
+    : (headers as Record<string, unknown>);
+
+  return Object.fromEntries(
+    Object.entries(raw).map(([key, value]) => [
+      key.toLowerCase(),
+      Array.isArray(value) ? value.join(",") : String(value ?? ""),
+    ]),
+  );
 }
 
 /**
@@ -98,7 +139,27 @@ export function createMockAdapter(routes: MockRoute[]): AxiosAdapter {
         continue;
       }
 
-      const data = candidate.handler({ searchParams, params, data: config.data });
+      let data: unknown;
+
+      try {
+        data = candidate.handler({
+          searchParams,
+          params,
+          data: config.data,
+          headers: readHeaders(config.headers),
+        });
+      } catch (error) {
+        if (error instanceof MockHttpError) {
+          throw new AxiosError(
+            `Mock HTTP ${error.status}: ${method} ${url.pathname}`,
+            AxiosError.ERR_BAD_REQUEST,
+            config,
+            {},
+            buildResponse(config, error.payload, error.status),
+          );
+        }
+        throw error;
+      }
 
       if (data === undefined) {
         throw new AxiosError(
@@ -110,7 +171,7 @@ export function createMockAdapter(routes: MockRoute[]): AxiosAdapter {
         );
       }
 
-      return buildResponse(config, data, 200);
+      return buildResponse(config, data, candidate.status ?? 200);
     }
 
     throw new AxiosError(
