@@ -56,8 +56,7 @@ export function AdminOrdersTable({
         </div>
 
         <div className="flex flex-wrap items-center gap-4">
-          <div
-            role="search"
+          <search
             className="flex h-10 w-full items-center rounded-wf-sm border border-wf-line-strong bg-wf-surface px-4 sm:w-[280px]"
           >
             <label htmlFor="admin-orders-search" className="sr-only">
@@ -72,7 +71,7 @@ export function AdminOrdersTable({
               placeholder="Buscar por pedido, cliente o email..."
               className="h-full w-full bg-transparent text-sm text-wf-ink outline-none placeholder:text-wf-ink-placeholder disabled:opacity-60"
             />
-          </div>
+          </search>
           <label htmlFor="admin-orders-sort" className="text-sm font-medium text-wf-ink-secondary">
             Ordenar:
           </label>
@@ -99,90 +98,87 @@ export function AdminOrdersTable({
       ) : null}
 
       <div className="overflow-x-auto">
-        <div role="table" aria-label="Pedidos" className="min-w-[1096px]">
-          <div
-            role="row"
-            className="flex h-10 items-center border-y border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted"
-          >
-            <div role="columnheader" className="w-[110px]">
-              Pedido
-            </div>
-            <div role="columnheader" className="w-[240px]">
-              Cliente
-            </div>
-            <div role="columnheader" className="w-[130px]">
-              Fecha
-            </div>
-            <div role="columnheader" className="w-[100px]">
-              Artículos
-            </div>
-            <div role="columnheader" className="w-[130px]">
-              Pago
-            </div>
-            <div role="columnheader" className="w-[110px]">
-              Total
-            </div>
-            <div role="columnheader" className="w-[140px]">
-              Estado
-            </div>
-            <div role="columnheader" className="flex-1 text-right">
-              Acciones
-            </div>
-          </div>
+        <table aria-label="Pedidos" className="w-full min-w-[1096px] border-collapse">
+          <thead>
+            <tr className="flex h-10 items-center border-y border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted">
+              <th scope="col" className="w-[110px] text-left font-normal">
+                Pedido
+              </th>
+              <th scope="col" className="w-[240px] text-left font-normal">
+                Cliente
+              </th>
+              <th scope="col" className="w-[130px] text-left font-normal">
+                Fecha
+              </th>
+              <th scope="col" className="w-[100px] text-left font-normal">
+                Artículos
+              </th>
+              <th scope="col" className="w-[130px] text-left font-normal">
+                Pago
+              </th>
+              <th scope="col" className="w-[110px] text-left font-normal">
+                Total
+              </th>
+              <th scope="col" className="w-[140px] text-left font-normal">
+                Estado
+              </th>
+              <th scope="col" className="flex-1 text-right font-normal">
+                Acciones
+              </th>
+            </tr>
+          </thead>
 
-          {orders.items.map((order) => (
-            <div
-              key={order.id}
-              role="row"
-              className="flex h-16 items-center border-b border-wf-line px-5 text-sm last:border-b-0"
-            >
-              <div role="cell" className="w-[110px] font-medium text-wf-ink">
-                {order.id}
-              </div>
-
-              <div
-                role="cell"
-                className="flex w-[240px] min-w-0 flex-col gap-1"
+          <tbody>
+            {orders.items.map((order) => (
+              <tr
+                key={order.id}
+                className="flex h-16 items-center border-b border-wf-line px-5 text-sm last:border-b-0"
               >
-                <span className="truncate font-medium text-wf-ink">
-                  {order.customer}
-                </span>
-                <span className="truncate text-xs text-wf-ink-muted">
-                  {order.email}
-                </span>
-              </div>
-
-              <div role="cell" className="w-[130px] text-wf-ink-muted">
-                {order.placedAt}
-              </div>
-              <div role="cell" className="w-[100px] text-wf-ink-secondary">
-                {order.itemCount} artículo{order.itemCount === 1 ? "" : "s"}
-              </div>
-              <div role="cell" className="w-[130px] text-wf-ink-secondary">
-                {paymentLabels[order.payment]}
-              </div>
-              <div role="cell" className="w-[110px] font-medium text-wf-ink">
-                {formatPrice(order.total)}
-              </div>
-              <div role="cell" className="w-[140px]">
-                <StatusBadge status={order.status} />
-              </div>
-              <div
-                role="cell"
-                className="flex flex-1 justify-end font-medium text-wf-ink-secondary"
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelect(order)}
-                  aria-label={`Ver detalle del pedido ${order.id}`}
-                  className="underline-offset-2 hover:text-wf-ink hover:underline"
+                <td
+                  title={order.id}
+                  className="w-[110px] min-w-0 truncate font-medium text-wf-ink"
                 >
-                  Ver detalle →
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+                  {order.id}
+                </td>
+
+                <td className="flex w-[240px] min-w-0 flex-col gap-1">
+                  <span className="truncate font-medium text-wf-ink">
+                    {order.customer}
+                  </span>
+                  <span className="truncate text-xs text-wf-ink-muted">
+                    {order.email}
+                  </span>
+                </td>
+
+                <td className="w-[130px] text-wf-ink-muted">
+                  {order.placedAt}
+                </td>
+                <td className="w-[100px] text-wf-ink-secondary">
+                  {order.itemCount} artículo{order.itemCount === 1 ? "" : "s"}
+                </td>
+                <td className="w-[130px] text-wf-ink-secondary">
+                  {paymentLabels[order.payment]}
+                </td>
+                <td className="w-[110px] font-medium text-wf-ink">
+                  {formatPrice(order.total)}
+                </td>
+                <td className="w-[140px]">
+                  <StatusBadge status={order.status} />
+                </td>
+                <td className="flex flex-1 justify-end font-medium text-wf-ink-secondary">
+                  <button
+                    type="button"
+                    onClick={() => onSelect(order)}
+                    aria-label={`Ver detalle del pedido ${order.id}`}
+                    className="underline-offset-2 hover:text-wf-ink hover:underline"
+                  >
+                    Ver detalle →
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );

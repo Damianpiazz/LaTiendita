@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { ProductImage } from "@/components/ui/product-image";
 import { setCategoryFeatured } from "@/features/admin/actions/category-actions";
 import type { AdminCategory } from "@/features/admin/types";
 
@@ -69,19 +70,13 @@ export function CategoryDetailCard({
         </details>
       </div>
 
-      {imageUrl ? (
-        // The source is an arbitrary admin URL, so the plain img keeps it exact.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={imageUrl}
-          alt={category.name}
-          className="h-[124px] w-full rounded-wf-md object-cover"
-        />
-      ) : (
-        <div className="flex h-[124px] items-center justify-center rounded-wf-md bg-wf-subtle text-xs text-wf-ink-subtle">
-          [ Imagen ]
-        </div>
-      )}
+      <ProductImage
+        src={imageUrl || null}
+        alt={category.name}
+        className="h-[124px] w-full rounded-wf-md object-cover"
+        placeholderClassName="h-[124px] w-full rounded-wf-md text-xs text-wf-ink-subtle"
+        placeholderLabel="[ Imagen ]"
+      />
 
       <div className="flex flex-col gap-1">
         <h3 className="text-lg font-bold text-wf-ink">{category.name}</h3>

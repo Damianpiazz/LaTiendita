@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ProductImage } from "@/components/ui/product-image";
 import type { AdminCategory } from "@/features/admin/types";
 import { cn } from "@/lib/utils";
 
@@ -57,12 +58,15 @@ export function CategoryList({
                 onClick={() => onSelect(category)}
                 className="flex h-full w-full items-center gap-3 px-5 text-left"
               >
-                <span
-                  aria-hidden
-                  className={cn(
+                <ProductImage
+                  src={category.imageUrl}
+                  alt=""
+                  className="size-10 shrink-0 rounded-wf-sm object-cover"
+                  placeholderClassName={cn(
                     "size-10 shrink-0 rounded-wf-sm",
                     selected ? "bg-wf-muted" : "bg-wf-subtle",
                   )}
+                  placeholderLabel=""
                 />
 
                 <span className="flex min-w-0 flex-1 flex-col gap-1">

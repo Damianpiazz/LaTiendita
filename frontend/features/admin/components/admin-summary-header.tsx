@@ -17,7 +17,7 @@ export function AdminSummaryHeader({ summary }: { summary: AdminSummary }) {
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold text-wf-ink">Resumen</h1>
         <p className="text-sm text-wf-ink-muted">
-          {summary.dateLabel} · {summary.updatedLabel}
+          {summary.dateLabel}
         </p>
       </div>
 

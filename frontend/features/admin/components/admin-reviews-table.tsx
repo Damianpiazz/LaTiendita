@@ -18,70 +18,63 @@ export function AdminReviewsTable({
   return (
     <section className="overflow-hidden rounded-wf-md border border-wf-line bg-wf-surface">
       <div className="overflow-x-auto">
-        <div role="table" aria-label="Reseñas" className="min-w-[1096px]">
-          <div
-            role="row"
-            className="flex h-10 items-center border-b border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted"
-          >
-            <div role="columnheader" className="w-[380px]">
-              Reseña
-            </div>
-            <div role="columnheader" className="w-[110px]">
-              Producto
-            </div>
-            <div role="columnheader" className="w-[150px]">
-              Cliente
-            </div>
-            <div role="columnheader" className="w-[80px]">
-              Rating
-            </div>
-            <div role="columnheader" className="w-[120px]">
-              Fecha
-            </div>
-            <div role="columnheader" className="w-[140px]">
-              Estado
-            </div>
-            <div role="columnheader" className="flex-1 text-right">
-              Acciones
-            </div>
-          </div>
+        <table aria-label="Reseñas" className="w-full min-w-[1096px] border-collapse">
+          <thead>
+            <tr className="flex h-10 items-center border-b border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted">
+              <th scope="col" className="w-[380px] text-left font-normal">
+                Reseña
+              </th>
+              <th scope="col" className="w-[110px] text-left font-normal">
+                Producto
+              </th>
+              <th scope="col" className="w-[150px] text-left font-normal">
+                Cliente
+              </th>
+              <th scope="col" className="w-[80px] text-left font-normal">
+                Rating
+              </th>
+              <th scope="col" className="w-[120px] text-left font-normal">
+                Fecha
+              </th>
+              <th scope="col" className="w-[140px] text-left font-normal">
+                Estado
+              </th>
+              <th scope="col" className="flex-1 text-right font-normal">
+                Acciones
+              </th>
+            </tr>
+          </thead>
 
-          {reviews.items.map((review) => (
-            <div
-              key={review.id}
-              role="row"
-              className="flex min-h-16 items-center border-b border-wf-line px-5 text-sm last:border-b-0"
-            >
-              <div
-                role="cell"
-                className="flex w-[380px] min-w-0 flex-col gap-1 py-3"
+          <tbody>
+            {reviews.items.map((review) => (
+              <tr
+                key={review.id}
+                className="flex min-h-16 items-center border-b border-wf-line px-5 text-sm last:border-b-0"
               >
-                <span className="truncate font-medium text-wf-ink">
-                  {review.title}
-                </span>
-                <span className="truncate text-xs text-wf-ink-muted">
-                  {review.body}
-                </span>
-              </div>
-              <div role="cell" className="w-[110px] text-wf-ink-secondary">
-                {`#${review.productId}`}
-              </div>
-              <div role="cell" className="w-[150px] truncate text-wf-ink-secondary">
-                {review.customerId}
-              </div>
-              <div role="cell" className="w-[80px] text-wf-ink-secondary">
-                {`${review.rating}★`}
-              </div>
-              <div role="cell" className="w-[120px] text-wf-ink-muted">
-                {formatReviewDate(review.createdAt)}
-              </div>
-              <div role="cell" className="w-[140px]">
-                <AdminReviewStatusBadge status={review.status} />
-              </div>
-              <div
-                role="cell"
-                className="flex flex-1 justify-end gap-4 font-medium text-wf-ink-secondary"
-              >
+                <td className="flex w-[380px] min-w-0 flex-col gap-1 py-3">
+                  <span className="truncate font-medium text-wf-ink">
+                    {review.title}
+                  </span>
+                  <span className="truncate text-xs text-wf-ink-muted">
+                    {review.body}
+                  </span>
+                </td>
+                <td className="w-[110px] text-wf-ink-secondary">
+                  {`#${review.productId}`}
+                </td>
+                <td className="w-[150px] truncate text-wf-ink-secondary">
+                  {review.customerId}
+                </td>
+                <td className="w-[80px] text-wf-ink-secondary">
+                  {`${review.rating}★`}
+                </td>
+                <td className="w-[120px] text-wf-ink-muted">
+                  {formatReviewDate(review.createdAt)}
+                </td>
+                <td className="w-[140px]">
+                  <AdminReviewStatusBadge status={review.status} />
+                </td>
+                <td className="flex flex-1 justify-end gap-4 font-medium text-wf-ink-secondary">
                 <button
                   type="button"
                   onClick={() => onView(review)}
@@ -98,10 +91,11 @@ export function AdminReviewsTable({
                     Dar de baja
                   </button>
                 ) : null}
-              </div>
-            </div>
-          ))}
-        </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );

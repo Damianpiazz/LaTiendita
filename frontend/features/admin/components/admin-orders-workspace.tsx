@@ -121,12 +121,14 @@ export function AdminOrdersWorkspace({ initialOrders, initialQuery = {} }: Props
         }}
         onSelect={setSelectedOrder}
       />
-      <AdminPagination
-        label={`Mostrando ${first}–${last} de ${orders.totalOrders} pedidos`}
-        pageCount={pageCount}
-        current={page}
-        onPageChange={setPage}
-      />
+      {pageCount > 1 ? (
+        <AdminPagination
+          label={`Mostrando ${first}–${last} de ${orders.totalOrders} pedidos`}
+          pageCount={pageCount}
+          current={page}
+          onPageChange={setPage}
+        />
+      ) : null}
 
       {selectedOrder ? (
         <AdminDetailDrawer

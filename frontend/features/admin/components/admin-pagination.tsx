@@ -16,7 +16,7 @@ export function AdminPagination({
   current = 1,
   onPageChange,
 }: AdminPaginationProps) {
-  const tokens = buildPageTokens(pageCount);
+  const tokens = buildPageTokens(pageCount, current);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -42,10 +42,10 @@ export function AdminPagination({
           </span>
         )}
 
-        {tokens.map((token) =>
+        {tokens.map((token, index) =>
           token === "ellipsis" ? (
             <span
-              key="ellipsis"
+              key={`ellipsis-${index}`}
               aria-hidden
               className="px-1 text-wf-ink-placeholder"
             >

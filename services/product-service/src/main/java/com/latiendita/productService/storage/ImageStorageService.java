@@ -147,10 +147,21 @@ public class ImageStorageService {
     }
 
     /**
-     * Clave de almacenamiento: {@code productos/<uuid>.<ext>} — la usa el
-     * flujo de upload, todavía pendiente de definir.
+     * Clave de almacenamiento para imágenes de producto:
+     * {@code productos/<uuid>.<ext>}.
      */
     public String newKey(String originalFilename) {
+        return newKey("productos/", originalFilename);
+    }
+
+    /**
+     * Clave de almacenamiento bajo un prefijo (p. ej. {@code categorias/}).
+     * El prefijo se normaliza para terminar siempre en {@code /}.
+     */
+    public String newKey(String prefix, String originalFilename) {
+        String normalizedPrefix = prefix == null || prefix.isBlank()
+                ? "productos/"
+                : (prefix.endsWith("/") ? prefix : prefix + "/");
         String ext = "";
         if (originalFilename != null && originalFilename.contains(".")) {
             ext = originalFilename
@@ -158,7 +169,7 @@ public class ImageStorageService {
                     .toLowerCase(Locale.ROOT)
                     .replaceAll("[^a-z0-9]", "");
         }
-        return "productos/" + UUID.randomUUID() + (ext.isEmpty() ? "" : "." + ext);
+        return normalizedPrefix + UUID.randomUUID() + (ext.isEmpty() ? "" : "." + ext);
     }
 
     private void containerCreateIfMissing() {

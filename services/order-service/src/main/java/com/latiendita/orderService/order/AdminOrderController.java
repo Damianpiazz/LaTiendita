@@ -33,8 +33,10 @@ public class AdminOrderController {
     }
 
     @GetMapping("/stats")
-    public AdminOrderStatsResponse stats() {
-        return adminOrderService.statsForAdmin();
+    public AdminOrderStatsResponse stats(
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to) {
+        return adminOrderService.statsForAdmin(from, to);
     }
 
     @GetMapping("/summary")

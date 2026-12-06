@@ -5,9 +5,9 @@ import java.math.BigDecimal;
 /**
  * Payment-owned KPIs of the admin dashboard.
  *
- * <p>{@code paymentsToClear} and {@code paymentsInReview} keep their original
- * all-time semantics because Admin Resumen consumes them. The remaining KPIs
- * are scoped to the requested {@code rangeDays} window.
+ * <p>All KPIs are scoped to the requested {@code rangeDays} window, including
+ * {@code paymentsToClear} and {@code paymentsInReview}: Admin Resumen and the
+ * Pagos nav badge must agree with the /admin/pagos table for the same range.
  */
 public record AdminPaymentSummaryResponse(
         BigDecimal paymentsToClear,

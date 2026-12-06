@@ -1,4 +1,4 @@
-"use server";
+﻿"use server";
 
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
@@ -11,12 +11,27 @@ import type {
   AdminProductSpec,
 } from "@/features/admin/types";
 import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/session";
+import { isAxiosError } from "axios";
 import { httpClient } from "@/lib/http/client";
 
 export type { AdminProductPayload } from "@/features/admin/types";
 
 const PRODUCTS_PATH = "/admin/productos";
 const MAX_PRODUCT_IMAGES = 10;
+
+function revalidatePublicCatalog() {
+  // Public catalog pages use `"use cache"`; revalidate them so new/edited
+  // products appear on the storefront without waiting for cache expiration.
+  revalidatePath("/");
+  revalidatePath("/productos");
+  revalidatePath("/categorias", "layout");
+}
+
+function apiBaseUrl(): string {
+  const serverBaseUrl = process.env.API_BASE_URL?.trim();
+  const publicBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:8081";
+  return typeof window === "undefined" && serverBaseUrl ? serverBaseUrl : publicBaseUrl;
+}
 
 function galleryImages(values: unknown): string[] {
   if (!Array.isArray(values)) {
@@ -96,20 +111,29 @@ export async function getAdminProductImages(
 export async function uploadAdminProductImage(
   formData: FormData,
 ): Promise<{ key: string; url: string }> {
+  const headers = await adminHeaders();
   const file = formData.get("file");
   if (!file || typeof file === "string") {
-    throw new Error("Seleccioná un archivo de imagen");
+    throw new Error("SeleccionÃ¡ un archivo de imagen");
   }
 
   const body = new FormData();
   body.append("file", file, file.name);
-  const headers = await adminHeaders();
-  const { data } = await httpClient.post<{ key: string; url: string }>(
-    "/api/products/admin/images",
+  const response = await fetch(`${apiBaseUrl()}/api/products/admin/images`, {
+    method: "POST",
+    headers,
     body,
-    { headers },
-  );
-  return data;
+  });
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("Tu sesiÃ³n expirÃ³ o no tiene permisos. VolvÃ© a iniciar sesiÃ³n.");
+    }
+    const message = await response.text().catch(() => "");
+    throw new Error(message || `No se pudo subir la imagen (HTTP ${response.status}).`);
+  }
+
+  return (await response.json()) as { key: string; url: string };
 }
 
 function textLines(values: string[] | string | undefined): string[] {
@@ -146,12 +170,31 @@ function toCatalogDto(payload: AdminProductPayload) {
   };
 }
 
+function backendMessage(error: unknown, fallback: string): string {
+  if (isAxiosError(error)) {
+    const data = error.response?.data as
+      | { message?: string; detail?: string; title?: string }
+      | undefined;
+    const msg = data?.detail || data?.message || data?.title;
+    if (msg) return msg;
+    if (error.response?.status === 401 || error.response?.status === 403) {
+      return "Tu sesión expiró o no tiene permisos. Volvé a iniciar sesión.";
+    }
+  }
+  return fallback;
+}
+
 export async function createAdminProduct(
   payload: AdminProductPayload,
 ): Promise<void> {
   const headers = await adminHeaders();
-  await httpClient.post("/api/products", toCatalogDto(payload), { headers });
+  try {
+    await httpClient.post("/api/products", toCatalogDto(payload), { headers });
+  } catch (error) {
+    throw new Error(backendMessage(error, "No se pudo crear el producto."));
+  }
   revalidatePath(PRODUCTS_PATH);
+  revalidatePublicCatalog();
 }
 
 export async function updateAdminProduct(
@@ -168,6 +211,7 @@ export async function updateAdminProduct(
     { headers },
   );
   revalidatePath(PRODUCTS_PATH);
+  revalidatePublicCatalog();
 }
 
 export async function publishAdminProducts(
@@ -185,21 +229,23 @@ export async function publishAdminProducts(
     { headers },
   );
   revalidatePath(PRODUCTS_PATH);
+  revalidatePublicCatalog();
 }
 
 export async function deleteAdminProducts(
   productIds: string[],
 ): Promise<void> {
+  const headers = await adminHeaders();
   if (productIds.length === 0) {
     return;
   }
 
-  const headers = await adminHeaders();
   await httpClient.delete("/api/products/admin", {
     data: { productIds: productIds.map(Number) },
     headers,
   });
   revalidatePath(PRODUCTS_PATH);
+  revalidatePublicCatalog();
 }
 
 export async function exportAdminProducts(
@@ -220,3 +266,4 @@ export async function exportAdminProducts(
 
   return { filename: "productos.csv", content: String(data) };
 }
+

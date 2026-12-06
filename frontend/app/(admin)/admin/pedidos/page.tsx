@@ -14,7 +14,7 @@ function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-export default async function Page({
+async function AdminOrdersPageContent({
   searchParams,
 }: {
   searchParams: Promise<SearchParams>;
@@ -24,13 +24,21 @@ export default async function Page({
   const days = parseAdminRangeDays(firstValue(params.days));
 
   return (
+    <AdminOrdersPage
+      initialQuery={{
+        ...(q ? { q } : {}),
+        ...(days ? { days } : {}),
+      }}
+    />
+  );
+}
+
+export default function Page(props: {
+  searchParams: Promise<SearchParams>;
+}) {
+  return (
     <Suspense fallback={<div className="min-h-[50vh] bg-wf-canvas" aria-busy="true" />}>
-      <AdminOrdersPage
-        initialQuery={{
-          ...(q ? { q } : {}),
-          ...(days ? { days } : {}),
-        }}
-      />
+      <AdminOrdersPageContent searchParams={props.searchParams} />
     </Suspense>
   );
 }

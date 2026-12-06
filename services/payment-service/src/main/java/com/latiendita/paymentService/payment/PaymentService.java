@@ -142,7 +142,7 @@ public class PaymentService {
         PaymentEntity payment = paymentRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new PaymentNotFoundException(
                         "No existe un pago registrado para el pedido " + orderId));
-        if (!payment.getCustomerId().equals(CurrentUser.id())) {
+        if (!payment.getCustomerId().equals(CurrentUser.id()) && !CurrentUser.isAdmin()) {
             throw new PaymentAccessDeniedException(payment.getId());
         }
         return PaymentMapper.toResponse(payment);
@@ -160,7 +160,7 @@ public class PaymentService {
         PaymentEntity payment = paymentRepository.findByExternalReference(externalReference)
                 .orElseThrow(() -> new PaymentNotFoundException(
                         "No existe un pago registrado para la referencia " + externalReference));
-        if (!payment.getCustomerId().equals(CurrentUser.id())) {
+        if (!payment.getCustomerId().equals(CurrentUser.id()) && !CurrentUser.isAdmin()) {
             throw new PaymentAccessDeniedException(payment.getId());
         }
         return PaymentMapper.toResponse(payment);
@@ -172,9 +172,11 @@ public class PaymentService {
         int rangeDays = normalizeRangeDays(days);
         Instant from = Instant.now().minus(Duration.ofDays(rangeDays));
 
-        // Kept all-time: Admin Resumen consumes these two KPIs unchanged.
-        BigDecimal paymentsToClear = paymentRepository.sumAmountByStatus(PaymentStatus.APPROVED);
-        long paymentsInReview = paymentRepository.countByStatus(PaymentStatus.PENDING);
+        // Mismo rango que findAdminPayments: el KPI de Resumen y el badge de la
+        // navegación coinciden con la tabla /admin/pagos para la ventana pedida.
+        BigDecimal paymentsToClear = paymentRepository.sumAmountByStatusSince(
+                PaymentStatus.APPROVED, from);
+        long paymentsInReview = paymentRepository.countByStatusSince(PaymentStatus.PENDING, from);
 
         long approvedCount = paymentRepository.countByStatusSince(PaymentStatus.APPROVED, from);
         long pendingCount = paymentRepository.countByStatusSince(PaymentStatus.PENDING, from);
@@ -360,7 +362,7 @@ public class PaymentService {
     private PaymentEntity findOwnedEntity(Long paymentId) {
         PaymentEntity payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new PaymentNotFoundException(paymentId));
-        if (!payment.getCustomerId().equals(CurrentUser.id())) {
+        if (!payment.getCustomerId().equals(CurrentUser.id()) && !CurrentUser.isAdmin()) {
             throw new PaymentAccessDeniedException(paymentId);
         }
         return payment;

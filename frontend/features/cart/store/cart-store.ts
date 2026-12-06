@@ -1,7 +1,6 @@
 import { create } from "zustand";
 
 import type { CartItem } from "@/features/cart/types";
-import { seedCartItems } from "@/mocks/data/cart";
 
 type CartStore = {
   items: CartItem[];
@@ -15,12 +14,11 @@ type CartStore = {
 /**
  * Local cart state.
  *
- * It starts from the mock seed so the wireframe shows the badge with units
- * before any cart service exists. Adding, updating or removing items only
- * touches this store.
+ * It starts empty so the header badge and `/carrito` always agree: the counter
+ * only grows when the user adds items in this session.
  */
 export const useCartStore = create<CartStore>((set) => ({
-  items: seedCartItems,
+  items: [],
   addItem: (productId, quantity = 1) =>
     set((state) => {
       const units = Math.max(1, Math.trunc(quantity));

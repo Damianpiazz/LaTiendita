@@ -27,6 +27,10 @@ export function NewsletterSection() {
     event.preventDefault();
     const value = email.trim();
 
+    if (state === "pending") {
+      return;
+    }
+
     if (!EMAIL_PATTERN.test(value)) {
       setState("error");
       setMessage("Ingresá un email válido.");

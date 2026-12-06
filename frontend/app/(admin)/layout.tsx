@@ -10,10 +10,16 @@ import {
 async function AdminShellContent({ children }: { children: React.ReactNode }) {
   // Protected admin data cannot be requested while the shell is prerendered.
   await connection();
-  const [counts, user] = await Promise.all([
+  const [countsResult, userResult] = await Promise.allSettled([
     getAdminNavigation(),
     getAdminSessionUser(),
   ]);
+
+  const counts =
+    countsResult.status === "fulfilled"
+      ? countsResult.value
+      : { pendingOrders: 0, payments: 0, alerts: 0 };
+  const user = userResult.status === "fulfilled" ? userResult.value : null;
 
   return <AdminShell counts={counts} user={user}>{children}</AdminShell>;
 }

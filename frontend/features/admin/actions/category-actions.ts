@@ -24,6 +24,17 @@ const CATEGORIES_PATH = "/admin/categorias";
 const DELETE_GUARD_MESSAGE =
   "No se puede eliminar la categoría porque tiene productos asociados.";
 
+/**
+ * Gateway origin for the native multipart upload. On the server the internal
+ * `API_BASE_URL` wins; in the browser the public `NEXT_PUBLIC_API_URL` does.
+ */
+function apiBaseUrl(): string {
+  const serverBaseUrl = process.env.API_BASE_URL?.trim();
+  const publicBaseUrl =
+    process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:8081";
+  return typeof window === "undefined" && serverBaseUrl ? serverBaseUrl : publicBaseUrl;
+}
+
 type CategoryDetail = {
   categoryId?: string;
   name: string;
@@ -59,12 +70,50 @@ export async function listAdminCategories(
   return getAdminCategories(query);
 }
 
+/**
+ * Uploads one image and returns the relative URL stored in `image_url`.
+ * Native `fetch` keeps the multipart body intact in the server action.
+ */
+export async function uploadAdminCategoryImage(
+  formData: FormData,
+): Promise<{ key: string; url: string }> {
+  const headers = await adminHeaders();
+  const file = formData.get("file");
+  if (!file || typeof file === "string") {
+    throw new Error("Seleccioná un archivo de imagen");
+  }
+
+  const body = new FormData();
+  body.append("file", file, file.name);
+  const response = await fetch(`${apiBaseUrl()}/api/categories/admin/images`, {
+    method: "POST",
+    headers,
+    body,
+  });
+
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("Tu sesión expiró o no tiene permisos. Volvé a iniciar sesión.");
+    }
+    const message = await response.text().catch(() => "");
+    throw new Error(message || `No se pudo subir la imagen (HTTP ${response.status}).`);
+  }
+
+  return (await response.json()) as { key: string; url: string };
+}
+
+function revalidatePublicCategories() {
+  revalidatePath("/");
+  revalidatePath("/categorias", "layout");
+}
+
 export async function createAdminCategory(
   payload: AdminCategoryPayload,
 ): Promise<void> {
   const headers = await adminHeaders();
   await httpClient.post("/api/categories", toCategoryDto(payload), { headers });
   revalidatePath(CATEGORIES_PATH);
+  revalidatePublicCategories();
 }
 
 export async function updateAdminCategory(
@@ -81,6 +130,7 @@ export async function updateAdminCategory(
     { headers },
   );
   revalidatePath(CATEGORIES_PATH);
+  revalidatePublicCategories();
 }
 
 /**
@@ -90,16 +140,17 @@ export async function updateAdminCategory(
 export async function deleteAdminCategory(
   categoryId: string,
 ): Promise<AdminCategoryDeleteResult> {
+  const headers = await adminHeaders();
   if (!categoryId) {
     return { ok: false, error: "No se seleccionó ninguna categoría." };
   }
 
-  const headers = await adminHeaders();
   try {
     await httpClient.delete(`/api/categories/${encodeURIComponent(categoryId)}`, {
       headers,
     });
     revalidatePath(CATEGORIES_PATH);
+    revalidatePublicCategories();
     return { ok: true };
   } catch (error) {
     if (isAxiosError(error) && error.response?.status === 409) {
@@ -144,6 +195,7 @@ export async function setCategoryActive(
     { headers },
   );
   revalidatePath(CATEGORIES_PATH);
+  revalidatePublicCategories();
 }
 
 /**
@@ -183,4 +235,5 @@ export async function setCategoryFeatured(formData: FormData): Promise<void> {
 
   revalidatePath(CATEGORIES_PATH);
   revalidatePath("/");
+  revalidatePath("/categorias", "layout");
 }

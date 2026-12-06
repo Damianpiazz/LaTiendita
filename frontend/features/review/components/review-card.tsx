@@ -9,17 +9,16 @@ import type { Review } from "@/features/review/types";
 
 /** One approved review card, with a real "helpful" vote. */
 export function ReviewCard({ review }: { review: Review }) {
-  const [helpfulCount, setHelpfulCount] = useState(review.helpfulCount);
   const [voted, setVoted] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const helpfulCount = review.helpfulCount + (voted ? 1 : 0);
 
   function voteHelpful() {
     startTransition(async () => {
       const result = await markReviewHelpful(review.id);
 
       if (result.ok) {
-        setHelpfulCount((count) => count + 1);
         setVoted(true);
       } else {
         setMessage(result.message ?? "No pudimos registrar tu voto.");

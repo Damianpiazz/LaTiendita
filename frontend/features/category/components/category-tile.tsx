@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { ImagePlaceholder } from "@/components/ui/image-placeholder";
+import { ProductImage } from "@/components/ui/product-image";
 import type { Category } from "@/features/product/types";
 
 /**
@@ -18,7 +18,12 @@ export function CategoryTile({ category }: { category: Category }) {
       href={`/categorias/${category.slug}`}
       className="group flex flex-col overflow-hidden rounded-wf-md border border-wf-line bg-wf-surface transition-colors hover:border-wf-line-strong"
     >
-      <ImagePlaceholder className="h-40 w-full rounded-none text-xs text-wf-ink-subtle" />
+      <ProductImage
+        src={category.imageUrl}
+        alt={category.name}
+        className="h-40 w-full object-cover"
+        placeholderClassName="h-40 w-full rounded-none text-xs text-wf-ink-subtle"
+      />
 
       <span className="flex h-[72px] items-center justify-between gap-4 px-4">
         <span className="flex flex-col gap-1">

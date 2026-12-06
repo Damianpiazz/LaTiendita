@@ -16,13 +16,13 @@ type PageProps = {
   params: Promise<{ id: string }>;
 };
 
+const ORDER_DATE_FORMATTER = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium" });
+
 function displayDate(value: string | null | undefined): string {
   if (!value) return "—";
 
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "—"
-    : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium" }).format(date);
+  return Number.isNaN(date.getTime()) ? "—" : ORDER_DATE_FORMATTER.format(date);
 }
 
 export default function OrderDetailPage({ params }: PageProps) {

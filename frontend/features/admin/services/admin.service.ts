@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 import { env } from "@/config/env";
 import {
@@ -356,11 +357,13 @@ export async function getAdminOrders(
   const size = query.size ?? ADMIN_ORDERS_PAGE_SIZE;
   const uiPage = query.page ?? 1;
   const days = query.days ?? ADMIN_RANGE_DEFAULT_DAYS;
+  await connection();
+  const range = orderRangeParams(days);
   const params: Record<string, string | number> = {
     page: Math.max(0, uiPage - 1),
     size,
     sort: query.sort ?? ADMIN_ORDERS_DEFAULT_SORT,
-    ...orderRangeParams(days),
+    ...range,
   };
   if (query.q) params.q = query.q;
   if (query.status && query.status !== "all") {
@@ -379,7 +382,11 @@ export async function getAdminOrders(
       params,
       headers,
     }),
-    httpClient.get<AdminOrderStatsApi>("/api/orders/admin/stats", { headers }),
+    // Same window as the list so tabs and "Mostrando X–Y de N" match the rows.
+    httpClient.get<AdminOrderStatsApi>("/api/orders/admin/stats", {
+      params: range,
+      headers,
+    }),
   ]);
 
   const rawItems = Array.isArray(list.data) ? list.data : (list.data.content ?? []);
@@ -403,7 +410,14 @@ export async function getAdminOrders(
     };
   });
 
-  return mapAdminOrders({ items, stats: stats.data, pageSize: size, rangeDays: days });
+  const mapped = mapAdminOrders({ items, stats: stats.data, pageSize: size, rangeDays: days });
+  if (query.status && query.status !== "all") {
+    return {
+      ...mapped,
+      totalOrders: mapped.statusCounts[query.status] ?? mapped.totalOrders,
+    };
+  }
+  return mapped;
 }
 
 /**

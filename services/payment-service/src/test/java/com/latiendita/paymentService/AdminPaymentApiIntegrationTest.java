@@ -167,7 +167,7 @@ class AdminPaymentApiIntegrationTest {
                         .header("X-User-Id", ADMIN_ID)
                         .header("X-User-Roles", ADMIN_ROLES))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paymentsToClear").value(1800.00))
+                .andExpect(jsonPath("$.paymentsToClear").value(800.00))
                 .andExpect(jsonPath("$.paymentsInReview").value(1))
                 .andExpect(jsonPath("$.totalPayments").value(5))
                 .andExpect(jsonPath("$.approvedCount").value(3))

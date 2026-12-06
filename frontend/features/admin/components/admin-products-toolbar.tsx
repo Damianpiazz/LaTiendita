@@ -41,11 +41,10 @@ export function AdminProductsToolbar({
   onSortChange,
 }: AdminProductsToolbarProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div
-          role="search"
-          className="flex h-10 w-full items-center rounded-wf-sm border border-wf-line-strong bg-wf-surface px-4 sm:w-[320px]"
+    <div className="flex flex-wrap items-center justify-between gap-4 xl:flex-nowrap">
+      <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap">
+        <search
+          className="flex h-10 w-full items-center rounded-wf-sm border border-wf-line-strong bg-wf-surface px-4 sm:w-[260px] xl:w-[320px]"
         >
           <label htmlFor="admin-products-search" className="sr-only">
             Buscar productos
@@ -58,7 +57,7 @@ export function AdminProductsToolbar({
             placeholder="Buscar por nombre o SKU..."
             className="h-full w-full bg-transparent text-sm text-wf-ink outline-none placeholder:text-wf-ink-placeholder"
           />
-        </div>
+        </search>
 
         {statusFilters.map((filter) => {
           const active = filter.value === status;
@@ -82,16 +81,15 @@ export function AdminProductsToolbar({
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="flex items-center gap-2 text-sm">
-          <label htmlFor="admin-products-category" className="text-wf-ink-muted">
-            Categoría
-          </label>
+      <div className="flex flex-wrap items-center gap-4 xl:flex-nowrap">
+        <label className="flex h-10 items-center gap-2 rounded-wf-sm border border-wf-line-strong bg-wf-surface px-4 text-sm">
+          <span className="text-wf-ink-muted">Categoría:</span>
           <select
             id="admin-products-category"
+            aria-label="Categoría"
             value={categoryId}
             onChange={(event) => onCategoryChange(event.target.value)}
-            className="h-10 rounded-wf-sm border border-wf-line-strong bg-wf-surface px-2 text-sm font-medium text-wf-ink"
+            className="max-w-[140px] bg-transparent pr-1 font-medium text-wf-ink outline-none"
           >
             <option value="">Todas</option>
             {categories.map((category) => (
@@ -100,17 +98,16 @@ export function AdminProductsToolbar({
               </option>
             ))}
           </select>
-        </div>
+        </label>
 
-        <div className="flex items-center gap-2 text-sm">
-          <label htmlFor="admin-products-sort" className="text-wf-ink-muted">
-            Ordenar
-          </label>
+        <label className="flex items-center gap-1 text-sm font-medium text-wf-ink-secondary">
+          <span>Ordenar:</span>
           <select
             id="admin-products-sort"
+            aria-label="Ordenar"
             value={sort}
             onChange={(event) => onSortChange(event.target.value)}
-            className="h-10 rounded-wf-sm border border-wf-line-strong bg-wf-surface px-2 text-sm font-medium text-wf-ink-secondary"
+            className="bg-transparent font-medium text-wf-ink-secondary outline-none"
           >
             {sortOptions.map((option) => (
               <option key={option.value} value={option.value}>
@@ -118,7 +115,7 @@ export function AdminProductsToolbar({
               </option>
             ))}
           </select>
-        </div>
+        </label>
       </div>
     </div>
   );

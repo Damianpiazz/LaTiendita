@@ -8,4 +8,6 @@ export type Category = {
   description?: string;
   /** Featured categories are the ones shown on the home grid. */
   featured: boolean;
+  /** Gateway-relative image URL (same convention as product images). */
+  imageUrl?: string | null;
 };

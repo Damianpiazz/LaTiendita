@@ -31,66 +31,66 @@ export function RecentOrders({ summary }: { summary: AdminSummary }) {
       </div>
 
       <div className="overflow-x-auto">
-        <div role="table" aria-label="Últimos pedidos" className="min-w-[720px]">
-          <div
-            role="row"
-            className="flex h-10 items-center border-y border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted"
-          >
-            <div role="columnheader" className="w-[110px]">
-              Pedido
-            </div>
-            <div role="columnheader" className="w-[200px]">
-              Cliente
-            </div>
-            <div role="columnheader" className="w-[120px]">
-              Fecha
-            </div>
-            <div role="columnheader" className="w-[130px]">
-              Estado
-            </div>
-            <div role="columnheader" className="w-[110px]">
-              Total
-            </div>
-            <div
-              role="columnheader"
-              className="flex-1 text-right"
-            >
-              Acción
-            </div>
-          </div>
+        <table aria-label="Últimos pedidos" className="w-full min-w-[720px] border-collapse">
+          <thead>
+            <tr className="flex h-10 items-center border-y border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted">
+              <th scope="col" className="w-[110px] text-left font-normal">
+                Pedido
+              </th>
+              <th scope="col" className="w-[200px] text-left font-normal">
+                Cliente
+              </th>
+              <th scope="col" className="w-[120px] text-left font-normal">
+                Fecha
+              </th>
+              <th scope="col" className="w-[130px] text-left font-normal">
+                Estado
+              </th>
+              <th scope="col" className="w-[110px] text-left font-normal">
+                Total
+              </th>
+              <th scope="col" className="flex-1 text-right font-normal">
+                Acción
+              </th>
+            </tr>
+          </thead>
 
-          {summary.recentOrders.map((order) => (
-            <div
-              key={order.id}
-              role="row"
-              className="flex h-14 items-center border-b border-wf-line px-5 text-sm"
-            >
-              <div role="cell" className="w-[110px] font-medium text-wf-ink">
-                {order.id}
-              </div>
-              <div role="cell" className="w-[200px] text-wf-ink-secondary">
-                {order.customer}
-              </div>
-              <div role="cell" className="w-[120px] text-wf-ink-muted">
-                {order.placedAt}
-              </div>
-              <div role="cell" className="w-[130px]">
-                <StatusBadge status={order.status} />
-              </div>
-              <div role="cell" className="w-[110px] font-medium text-wf-ink">
-                {formatPrice(order.total)}
-              </div>
-              <div role="cell" className="flex-1 text-right">
-                <Link
-                  href={`/admin/pedidos/${order.id.replace("#", "")}`}
-                  className="text-wf-ink-secondary transition-colors hover:text-wf-ink"
+          <tbody>
+            {summary.recentOrders.map((order) => (
+              <tr
+                key={order.id}
+                className="flex h-14 items-center border-b border-wf-line px-5 text-sm"
+              >
+                <td
+                  className="w-[110px] truncate font-medium text-wf-ink"
+                  title={order.id}
                 >
-                  Ver →
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
+                  {order.id}
+                </td>
+                <td className="w-[200px] text-wf-ink-secondary">
+                  {order.customer}
+                </td>
+                <td className="w-[120px] text-wf-ink-muted">
+                  {order.placedAt}
+                </td>
+                <td className="w-[130px]">
+                  <StatusBadge status={order.status} />
+                </td>
+                <td className="w-[110px] font-medium text-wf-ink">
+                  {formatPrice(order.total)}
+                </td>
+                <td className="flex-1 text-right">
+                  <Link
+                    href={`/admin/pedidos/${order.id.replace("#", "")}`}
+                    className="text-wf-ink-secondary transition-colors hover:text-wf-ink"
+                  >
+                    Ver →
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );

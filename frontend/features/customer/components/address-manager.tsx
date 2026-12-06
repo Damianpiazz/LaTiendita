@@ -17,7 +17,7 @@ const FORM_ID = "account-address-form";
 export function AddressManager({ addresses }: { addresses: ShippingAddress[] }) {
   const [state, formAction, isPending] = useActionState(saveShippingAddress, INITIAL_STATE);
   const [selectedId, setSelectedId] = useState<number | "new">(
-    addresses.find((address) => address.isDefault)?.id ?? addresses[0]?.id ?? "new",
+    () => addresses.find((address) => address.isDefault)?.id ?? addresses[0]?.id ?? "new",
   );
   const [, startTransition] = useTransition();
   const selected = addresses.find((address) => address.id === selectedId);

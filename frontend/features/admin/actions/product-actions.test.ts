@@ -256,11 +256,14 @@ describe("admin product actions", () => {
   });
 
   it("uploads a real image file with the bearer token", async () => {
-    const post = vi.spyOn(httpClient, "post").mockImplementationOnce(async () =>
-      response({
-        key: "productos/foto.png",
-        url: "/api/products/images/productos/foto.png",
-      }) as never,
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          key: "productos/foto.png",
+          url: "/api/products/images/productos/foto.png",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
     );
     const body = new FormData();
     body.append(
@@ -273,10 +276,13 @@ describe("admin product actions", () => {
       key: "productos/foto.png",
       url: "/api/products/images/productos/foto.png",
     });
-    expect(post).toHaveBeenCalledWith(
-      "/api/products/admin/images",
-      expect.any(FormData),
-      { headers: { Authorization: "Bearer admin-token" } },
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://localhost:8081/api/products/admin/images",
+      expect.objectContaining({
+        method: "POST",
+        headers: { Authorization: "Bearer admin-token" },
+        body: expect.any(FormData),
+      }),
     );
   });
 

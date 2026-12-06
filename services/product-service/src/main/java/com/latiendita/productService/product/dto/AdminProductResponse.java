@@ -11,5 +11,6 @@ public record AdminProductResponse(
         BigDecimal price,
         Integer stock,
         String status,
-        boolean published
+        boolean published,
+        String imageUrl
 ) {}

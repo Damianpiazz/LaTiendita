@@ -1,4 +1,5 @@
-import { cacheLife } from "next/cache";
+﻿import { connection } from "next/server";
+
 import { isAxiosError } from "axios";
 
 import type {
@@ -28,6 +29,7 @@ type CategoryDto = {
   slug: string;
   featured?: boolean;
   productCount?: number;
+  imageUrl?: string | null;
 };
 
 /** backend ProductDto aliases and record fields, plus the frontend-shaped seed */
@@ -72,6 +74,7 @@ function toCategory(dto: CategoryDto): Category {
     productCount: Number(dto.productCount ?? 0),
     ...(dto.description ? { description: dto.description } : {}),
     featured: Boolean(dto.featured),
+    imageUrl: dto.imageUrl ?? null,
   };
 }
 
@@ -117,9 +120,7 @@ function toProductDetail(dto: ProductDto): ProductDetail {
 }
 
 export async function getCategories({ featured }: { featured?: boolean } = {}): Promise<Category[]> {
-  "use cache";
-  cacheLife("hours");
-
+  await connection();
   const { data } = await httpClient.get<Page<CategoryDto> | CategoryDto[]>("/api/categories", {
     params: {
       size: 100,
@@ -131,9 +132,7 @@ export async function getCategories({ featured }: { featured?: boolean } = {}): 
 }
 
 export async function getCategoryBySlug(slug: string): Promise<Category> {
-  "use cache";
-  cacheLife("hours");
-
+  await connection();
   const { data } = await httpClient.get<CategoryDto>(
     `/api/categories/${encodeURIComponent(slug)}`,
   );
@@ -145,15 +144,15 @@ export async function getProducts({
   featured,
   categoryId,
   size,
-}: ProductFilters = {}): Promise<Product[]> {
-  "use cache";
-  cacheLife("hours");
-
+  sort,
+}: ProductFilters & { sort?: string } = {}): Promise<Product[]> {
+  await connection();
   const { data } = await httpClient.get<Page<ProductDto> | ProductDto[]>("/api/products", {
     params: {
       ...(size === undefined ? {} : { size }),
       ...(featured === undefined ? {} : { featured }),
       ...(categoryId === undefined ? {} : { categoryId }),
+      sort: sort ?? "id,desc",
     },
   });
 
@@ -170,9 +169,7 @@ export function getCategoryProducts(categoryId: string): Promise<Product[]> {
 }
 
 export async function getProductBySlug(slug: string): Promise<ProductDetail> {
-  "use cache";
-  cacheLife("hours");
-
+  await connection();
   const { data } = await httpClient.get<ProductDto>(
     `/api/products/${encodeURIComponent(slug)}`,
   );
@@ -218,3 +215,8 @@ export async function findCategoryBySlug(slug: string): Promise<Category | null>
     throw error;
   }
 }
+
+
+
+
+

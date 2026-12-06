@@ -82,8 +82,7 @@ export function ProductsCatalog({ products, categories, initialQuery = "" }: Pro
       </div>
 
       <div className="flex flex-wrap items-center gap-4">
-        <div
-          role="search"
+        <search
           className="flex h-10 w-full items-center rounded-wf-sm border border-wf-line-strong bg-wf-surface px-4 sm:w-[300px]"
         >
           <label htmlFor="catalog-search" className="sr-only">
@@ -100,7 +99,7 @@ export function ProductsCatalog({ products, categories, initialQuery = "" }: Pro
             placeholder="Buscar por nombre o categoría..."
             className="h-full w-full bg-transparent text-sm text-wf-ink outline-none placeholder:text-wf-ink-placeholder"
           />
-        </div>
+        </search>
 
         <label htmlFor="catalog-category" className="text-sm text-wf-ink-muted">
           Categoría

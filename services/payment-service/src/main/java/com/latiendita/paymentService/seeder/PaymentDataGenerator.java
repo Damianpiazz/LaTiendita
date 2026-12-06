@@ -32,7 +32,12 @@ public class PaymentDataGenerator {
     private static final String TOPIC = "payment-events";
     private static final String PROVIDER = "MERCADO_PAGO";
     private static final String CURRENCY = "ARS";
-    private static final Instant BASE_TIME = Instant.parse("2024-04-01T00:00:00Z");
+    /**
+     * Los pagos sembrados se anclan a "ahora" y se distribuyen en 28 días para
+     * que caigan dentro de la ventana de 30 días que usa el panel admin por defecto.
+     */
+    private static final long WINDOW_OFFSET_DAYS = 29;
+    private static final long SPREAD_SECONDS = 28L * 24 * 3600;
 
     private static final long PAYMENT_OFFSET = 400_000L;
     private static final long ORDER_OFFSET = 200_000L;
@@ -52,6 +57,9 @@ public class PaymentDataGenerator {
         List<SeededPayment> payments = new ArrayList<>(properties.getCount());
         List<SeededPaymentEvent> events = new ArrayList<>(properties.getCount());
         List<SeededOutboxEvent> outbox = new ArrayList<>();
+        // Anclado a medianoche UTC para que dos generate() en el mismo día sean idénticos.
+        Instant windowStart = Instant.now().truncatedTo(ChronoUnit.DAYS)
+                .minus(WINDOW_OFFSET_DAYS, ChronoUnit.DAYS);
 
         for (int i = 0; i < properties.getCount(); i++) {
             long paymentId = base + PAYMENT_OFFSET + i;
@@ -61,7 +69,8 @@ public class PaymentDataGenerator {
             String providerPaymentId = prefix + "-PAY-" + padding(paymentId);
             String idempotencyKey = prefix + "-IDEM-" + padding(paymentId);
             String status = statusFor(i);
-            Instant createdAt = BASE_TIME.plus(i, ChronoUnit.HOURS);
+            Instant createdAt = windowStart
+                    .plus((i * SPREAD_SECONDS) / properties.getCount(), ChronoUnit.SECONDS);
             Instant updatedAt = createdAt.plus(30, ChronoUnit.MINUTES);
             BigDecimal amount = BigDecimal.valueOf(
                     faker.number().numberBetween(199, 99_999), 2);

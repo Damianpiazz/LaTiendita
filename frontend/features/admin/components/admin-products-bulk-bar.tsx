@@ -6,7 +6,7 @@ type AdminProductsBulkBarProps = {
   onClear: () => void;
 };
 
-/** Bulk bar of the products screen; always visible with the live count. */
+/** Bulk bar of the products screen; shown only when there is a selection. */
 export function AdminProductsBulkBar({
   count,
   onPublish,
@@ -14,6 +14,8 @@ export function AdminProductsBulkBar({
   onDelete,
   onClear,
 }: AdminProductsBulkBarProps) {
+  if (count === 0) return null;
+
   return (
     <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 rounded-wf-md border border-wf-line-strong bg-wf-canvas px-5 py-2">
       <div className="flex items-center gap-3">

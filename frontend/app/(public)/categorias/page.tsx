@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { CategoriesPage } from "@/features/category/pages/categories-page";
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <CategoriesPage />;
+  return (
+    <Suspense fallback={<div className="min-h-[50vh] bg-wf-canvas" aria-busy="true" />}>
+      <CategoriesPage />
+    </Suspense>
+  );
 }

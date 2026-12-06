@@ -18,7 +18,7 @@ import type { ProductDetail } from "@/features/product/types";
  * shows compact labels with a 3px ink underline over a single hairline rule.
  */
 const triggerClassName =
-  "h-auto flex-none rounded-none border-0 bg-transparent px-0.5 py-3 text-[15px] font-normal text-wf-ink-muted shadow-none transition-all hover:text-wf-ink-secondary active:scale-[0.98] data-active:bg-transparent data-active:font-bold data-active:text-wf-ink data-active:shadow-none after:-bottom-px after:h-[3px] after:bg-wf-inverse focus-visible:ring-2 focus-visible:ring-wf-inverse/40 focus-visible:ring-offset-2";
+  "h-auto flex-none rounded-none border-0 bg-transparent px-0.5 py-3 text-[15px] font-normal text-wf-ink-muted shadow-none transition-[color,transform] hover:text-wf-ink-secondary active:scale-[0.98] data-active:bg-transparent data-active:font-bold data-active:text-wf-ink data-active:shadow-none after:-bottom-px after:h-[3px] after:bg-wf-inverse focus-visible:ring-2 focus-visible:ring-wf-inverse/40 focus-visible:ring-offset-2";
 
 /**
  * Interactive description/specifications tabs of the detail screen.

@@ -238,7 +238,7 @@ describe("AdminProductsWorkspace", () => {
     await waitFor(() =>
       expect(actions.publishAdminProducts).toHaveBeenCalledWith(["11"], true),
     );
-    expect(screen.getByText(/0 productos seleccionados/)).toBeInTheDocument();
+    expect(screen.queryByText(/productos seleccionados/)).not.toBeInTheDocument();
   });
 
   it("asks for confirmation before archiving the selection", async () => {
@@ -277,7 +277,7 @@ describe("AdminProductsWorkspace", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Limpiar" }));
 
-    expect(screen.getByText(/0 productos seleccionados/)).toBeInTheDocument();
+    expect(screen.queryByText(/productos seleccionados/)).not.toBeInTheDocument();
     expect(actions.publishAdminProducts).not.toHaveBeenCalled();
   });
 
@@ -329,7 +329,9 @@ describe("AdminProductsWorkspace", () => {
   it("prefills the edit modal and updates the real product id", async () => {
     renderWorkspace();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Editar" })[1]);
+    const row = screen.getByText("Remera blanca").closest("tr") as HTMLElement;
+    fireEvent.click(row.querySelector("summary") as HTMLElement);
+    fireEvent.click(within(row).getByRole("menuitem", { name: "Editar" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByLabelText(/Nombre/)).toHaveValue("Remera blanca");
     expect(within(dialog).getByLabelText(/SKU/)).toHaveValue("REM-BLA");

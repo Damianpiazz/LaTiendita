@@ -34,7 +34,12 @@ import tools.jackson.databind.ObjectMapper;
 public class OrderDataGenerator {
 
     private static final String TOPIC = "order-events";
-    private static final Instant BASE_TIME = Instant.parse("2024-02-01T00:00:00Z");
+    /**
+     * Los pedidos sembrados se anclan a "ahora" y se distribuyen en 28 días para
+     * que caigan dentro de la ventana de 30 días que usa el panel admin por defecto.
+     */
+    private static final long WINDOW_OFFSET_DAYS = 29;
+    private static final long SPREAD_SECONDS = 28L * 24 * 3600;
 
     private static final long ORDER_OFFSET = 200_000L;
     private static final long ITEM_OFFSET = 300_000L;
@@ -56,12 +61,16 @@ public class OrderDataGenerator {
         List<SeededOrderItem> items = new ArrayList<>(properties.getCount() * 2);
         List<SeededOutboxEvent> events = new ArrayList<>();
         long itemSequence = 0;
+        // Anclado a medianoche UTC para que dos generate() en el mismo día sean idénticos.
+        Instant windowStart = Instant.now().truncatedTo(ChronoUnit.DAYS)
+                .minus(WINDOW_OFFSET_DAYS, ChronoUnit.DAYS);
 
         for (int i = 0; i < properties.getCount(); i++) {
             long orderId = base + ORDER_OFFSET + i;
             String orderNumber = prefix + "-ORD-" + padding(orderId);
             String customerId = customerId(prefix, base, i % properties.getCount()).toString();
-            Instant createdAt = BASE_TIME.plus(i, ChronoUnit.DAYS);
+            Instant createdAt = windowStart
+                    .plus((i * SPREAD_SECONDS) / properties.getCount(), ChronoUnit.SECONDS);
             Instant updatedAt = createdAt.plus(6, ChronoUnit.HOURS);
             String status = statusFor(i);
             boolean cancelled = "CANCELLED".equals(status);

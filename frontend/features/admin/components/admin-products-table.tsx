@@ -17,6 +17,7 @@ import { AdminProductsBulkBar } from "@/features/admin/components/admin-products
 import { AdminProductsHeader } from "@/features/admin/components/admin-products-header";
 import { AdminProductsToolbar } from "@/features/admin/components/admin-products-toolbar";
 import { ProductStatusBadge } from "@/features/admin/components/product-status-badge";
+import { ProductImage } from "@/components/ui/product-image";
 import type {
   AdminCategory,
   AdminProduct,
@@ -194,8 +195,14 @@ export function AdminProductsWorkspace({
       setFormState({ open: false });
       await reload();
       setLoadError(null);
-    } catch {
-      setLoadError("No se pudo guardar el producto.");
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "No se pudo guardar el producto.";
+      console.error("[admin-products] save failed", error);
+      setLoadError(message);
+      throw error instanceof Error ? error : new Error(message);
     }
   }
 
@@ -239,19 +246,21 @@ export function AdminProductsWorkspace({
           {loadError}
         </p>
       ) : null}
-      <AdminProductsBulkBar
-        count={selectedIds.size}
-        onPublish={() =>
-          void mutate(() => publishAdminProducts(Array.from(selectedIds), true))
-        }
-        onArchive={() =>
-          setConfirmState({ kind: "archive", ids: Array.from(selectedIds) })
-        }
-        onDelete={() =>
-          setConfirmState({ kind: "delete", ids: Array.from(selectedIds) })
-        }
-        onClear={clearSelection}
-      />
+      {selectedIds.size > 0 ? (
+        <AdminProductsBulkBar
+          count={selectedIds.size}
+          onPublish={() =>
+            void mutate(() => publishAdminProducts(Array.from(selectedIds), true))
+          }
+          onArchive={() =>
+            setConfirmState({ kind: "archive", ids: Array.from(selectedIds) })
+          }
+          onDelete={() =>
+            setConfirmState({ kind: "delete", ids: Array.from(selectedIds) })
+          }
+          onClear={clearSelection}
+        />
+      ) : null}
       <AdminProductsTable
         products={products}
         selectedIds={selectedIds}
@@ -308,103 +317,98 @@ export function AdminProductsTable({
   return (
     <section className="overflow-hidden rounded-wf-md border border-wf-line bg-wf-surface">
       <div className="overflow-x-auto">
-        <div role="table" aria-label="Productos" className="min-w-[1096px]">
-          <div
-            role="row"
-            className="flex h-10 items-center border-b border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted"
-          >
-            <div role="columnheader" className="w-10" />
-            <div role="columnheader" className="w-[440px]">
-              Producto
-            </div>
-            <div role="columnheader" className="w-[150px]">
-              Categoría
-            </div>
-            <div role="columnheader" className="w-[120px]">
-              Precio
-            </div>
-            <div role="columnheader" className="w-[110px]">
-              Stock
-            </div>
-            <div role="columnheader" className="w-[130px]">
-              Estado
-            </div>
-            <div role="columnheader" className="flex-1 text-right">
-              Acciones
-            </div>
-          </div>
+        <table aria-label="Productos" className="w-full min-w-[1096px] border-collapse">
+          <thead>
+            <tr className="flex h-10 items-center border-b border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted">
+              <th scope="col" aria-label="Seleccionar" className="w-10 text-left font-normal" />
+              <th scope="col" className="w-[440px] text-left font-normal">
+                Producto
+              </th>
+              <th scope="col" className="w-[150px] text-left font-normal">
+                Categoría
+              </th>
+              <th scope="col" className="w-[120px] text-left font-normal">
+                Precio
+              </th>
+              <th scope="col" className="w-[110px] text-left font-normal">
+                Stock
+              </th>
+              <th scope="col" className="w-[130px] text-left font-normal">
+                Estado
+              </th>
+              <th scope="col" className="flex-1 text-right font-normal">
+                Acciones
+              </th>
+            </tr>
+          </thead>
 
-          {products.items.map((product) => {
-            const lowStock = product.stock < lowStockThreshold;
-            const selected = selectedIds?.has(rowId(product)) ?? false;
+          <tbody>
+            {products.items.map((product) => {
+              const lowStock = product.stock < lowStockThreshold;
+              const selected = selectedIds?.has(rowId(product)) ?? false;
 
-            return (
-              <div
-                key={rowId(product)}
-                role="row"
-                className="flex h-16 items-center border-b border-wf-line px-5 text-sm last:border-b-0"
-              >
-                <div role="cell" className="w-10">
-                  <button
-                    type="button"
-                    aria-label={`Seleccionar ${product.name}`}
-                    aria-pressed={selected}
-                    onClick={() => onToggleSelect?.(product)}
-                    className={cn(
-                      "flex size-6 items-center justify-center rounded-wf-sm border text-xs font-bold",
-                      selected
-                        ? "border-wf-inverse bg-wf-inverse text-wf-on-inverse"
-                        : "border-wf-line-strong bg-wf-surface",
+              return (
+                <tr
+                  key={rowId(product)}
+                  className="flex h-16 items-center border-b border-wf-line px-5 text-sm last:border-b-0"
+                >
+                  <td className="w-10">
+                    <button
+                      type="button"
+                      aria-label={`Seleccionar ${product.name}`}
+                      aria-pressed={selected}
+                      onClick={() => onToggleSelect?.(product)}
+                      className={cn(
+                        "flex size-6 items-center justify-center rounded-wf-sm border text-xs font-bold",
+                        selected
+                          ? "border-wf-inverse bg-wf-inverse text-wf-on-inverse"
+                          : "border-wf-line-strong bg-wf-surface",
+                      )}
+                    >
+                      {selected ? "✓" : ""}
+                    </button>
+                  </td>
+
+                  <td className="flex w-[440px] min-w-0 items-center gap-3">
+                    <ProductImage
+                      src={product.images?.[0] ?? null}
+                      alt={product.name}
+                      className="size-10 shrink-0 rounded-wf-sm object-cover"
+                      placeholderClassName="size-10 shrink-0 rounded-wf-sm"
+                      placeholderLabel=""
+                    />
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <span className="truncate font-medium text-wf-ink">
+                        {product.name}
+                      </span>
+                      <span className="text-xs text-wf-ink-muted">
+                        {product.sku}
+                      </span>
+                    </div>
+                  </td>
+
+                  <td className="w-[150px] text-wf-ink-secondary">
+                    {product.category}
+                  </td>
+                  <td className="w-[120px] font-medium text-wf-ink">
+                    {formatPrice(product.price)}
+                  </td>
+                  <td className="w-[110px]">
+                    {lowStock ? (
+                      <span className="inline-flex h-6 items-center rounded-full bg-wf-subtle px-2 text-xs font-bold text-wf-ink-secondary">
+                        {product.stock} u.
+                      </span>
+                    ) : (
+                      <span className="text-wf-ink-secondary">
+                        {product.stock} u.
+                      </span>
                     )}
-                  >
-                    {selected ? "✓" : ""}
-                  </button>
-                </div>
+                  </td>
+                  <td className="w-[130px]">
+                    <ProductStatusBadge status={product.status} />
+                  </td>
 
-                <div
-                  role="cell"
-                  className="flex w-[440px] min-w-0 flex-col gap-1"
-                >
-                  <span className="truncate font-medium text-wf-ink">
-                    {product.name}
-                  </span>
-                  <span className="text-xs text-wf-ink-muted">
-                    {product.sku}
-                  </span>
-                </div>
-
-                <div role="cell" className="w-[150px] text-wf-ink-secondary">
-                  {product.category}
-                </div>
-                <div role="cell" className="w-[120px] font-medium text-wf-ink">
-                  {formatPrice(product.price)}
-                </div>
-                <div role="cell" className="w-[110px]">
-                  {lowStock ? (
-                    <span className="inline-flex h-6 items-center rounded-full bg-wf-subtle px-2 text-xs font-bold text-wf-ink-secondary">
-                      {product.stock} u.
-                    </span>
-                  ) : (
-                    <span className="text-wf-ink-secondary">
-                      {product.stock} u.
-                    </span>
-                  )}
-                </div>
-                <div role="cell" className="w-[130px]">
-                  <ProductStatusBadge status={product.status} />
-                </div>
-
-                <div
-                  role="cell"
-                  className="flex flex-1 items-center justify-end gap-3"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onEdit?.(product)}
-                    className="font-medium text-wf-ink transition-colors hover:underline"
-                  >
-                    Editar
-                  </button>
+                  <td className="flex flex-1 items-center justify-end">
                   <details className="relative list-none [&::-webkit-details-marker]:hidden">
                     <summary
                       aria-label={`Acciones de ${product.name}`}
@@ -416,6 +420,14 @@ export function AdminProductsTable({
                       role="menu"
                       className="absolute right-0 top-7 z-20 flex w-36 flex-col rounded-wf-sm border border-wf-line bg-wf-surface p-1 shadow-lg"
                     >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => onEdit?.(product)}
+                        className="rounded-wf-sm px-3 py-2 text-left text-sm text-wf-ink-secondary hover:bg-wf-canvas hover:text-wf-ink"
+                      >
+                        Editar
+                      </button>
                       <button
                         type="button"
                         role="menuitem"
@@ -439,11 +451,12 @@ export function AdminProductsTable({
                       </button>
                     </div>
                   </details>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </section>
   );

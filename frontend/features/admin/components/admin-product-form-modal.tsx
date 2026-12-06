@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useId, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
@@ -13,6 +13,7 @@ import type {
   AdminProductPayload,
   AdminProductSpec,
 } from "@/features/admin/types";
+import { resolveImageUrl } from "@/lib/images/resolve-image-url";
 
 const MIN_GALLERY_SLOTS = 3;
 const MAX_GALLERY_SLOTS = 10;
@@ -21,7 +22,7 @@ type AdminProductFormModalProps = {
   product?: AdminProduct;
   categories: AdminCategory[];
   onClose: () => void;
-  onSave: (payload: AdminProductPayload) => void;
+  onSave: (payload: AdminProductPayload) => void | Promise<void>;
 };
 
 function rowId(product: AdminProduct): string {
@@ -90,10 +91,11 @@ export function AdminProductFormModal({
   const [description, setDescription] = useState(product?.description ?? "");
   const [highlights, setHighlights] = useState("");
   const [specs, setSpecs] = useState("");
-  const [images, setImages] = useState<string[]>(gallerySlots(product?.images));
+  const [images, setImages] = useState<string[]>(() => gallerySlots(product?.images));
   const [published, setPublished] = useState(product?.published ?? true);
   const [uploadingIndex, setUploadingIndex] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!product) {
@@ -172,35 +174,47 @@ export function AdminProductFormModal({
       setUploadError(
         error instanceof Error
           ? error.message
-          : "No se pudo subir la imagen. Intentá de nuevo.",
+          : "No se pudo subir la imagen. IntentÃ¡ de nuevo.",
       );
     } finally {
       setUploadingIndex(null);
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setUploadError("");
     const parsedSpecs = parseSpecs(specs);
     const parsedHighlights = textLines(highlights).map((line) => line.trim());
-    onSave({
-      ...(product ? { productId: rowId(product) } : {}),
-      title,
-      sku,
-      ...(category ? { categoryId: category } : {}),
-      price: Number(price) || 0,
-      quantity: Number(stock) || 0,
-      ...(description.trim() ? { description: description.trim() } : {}),
-      ...(slug.trim() ? { slug: slug.trim() } : {}),
-      ...(subcategory.trim() ? { subcategory: subcategory.trim() } : {}),
-      featured,
-      ...(previousPrice.trim() ? { originalPrice: Number(previousPrice) } : {}),
-      ...(fulfillment.trim() ? { fulfillment: fulfillment.trim() } : {}),
-      ...(parsedHighlights.length > 0 ? { highlights: parsedHighlights } : {}),
-      specs: parsedSpecs,
-      images: images.map((image) => image.trim()).filter(Boolean),
-      published,
-    });
+    setSaving(true);
+    try {
+      await onSave({
+        ...(product ? { productId: rowId(product) } : {}),
+        title,
+        sku,
+        ...(category ? { categoryId: category } : {}),
+        price: Number(price) || 0,
+        quantity: Number(stock) || 0,
+        ...(description.trim() ? { description: description.trim() } : {}),
+        ...(slug.trim() ? { slug: slug.trim() } : {}),
+        ...(subcategory.trim() ? { subcategory: subcategory.trim() } : {}),
+        featured,
+        ...(previousPrice.trim() ? { originalPrice: Number(previousPrice) } : {}),
+        ...(fulfillment.trim() ? { fulfillment: fulfillment.trim() } : {}),
+        ...(parsedHighlights.length > 0 ? { highlights: parsedHighlights } : {}),
+        specs: parsedSpecs,
+        images: images.map((image) => image.trim()).filter(Boolean),
+        published,
+      });
+    } catch (error) {
+      setUploadError(
+        error instanceof Error && error.message
+          ? error.message
+          : "No se pudo guardar el producto.",
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -225,8 +239,8 @@ export function AdminProductFormModal({
                   </h2>
                   <p className="text-sm text-wf-ink-muted">
                     {product
-                      ? `${product.name} · ${product.sku}`
-                      : "Completá los datos para agregarlo al catálogo."}
+                      ? `${product.name} Â· ${product.sku}`
+                      : "CompletÃ¡ los datos para agregarlo al catÃ¡logo."}
                   </p>
                 </div>
                 <button
@@ -235,7 +249,7 @@ export function AdminProductFormModal({
                   onClick={onClose}
                   className="flex size-8 items-center justify-center text-lg text-wf-ink-muted hover:text-wf-ink"
                 >
-                  ×
+                  Ã—
                 </button>
               </div>
 
@@ -243,10 +257,10 @@ export function AdminProductFormModal({
                 <div className="flex flex-wrap items-end justify-between gap-2">
                   <div className="flex flex-col gap-1">
                     <span className="text-sm font-medium text-wf-ink">
-                      Imágenes
+                      ImÃ¡genes
                     </span>
                     <span className="text-xs text-wf-ink-muted">
-                      Hasta 10 · la primera es la principal
+                      Hasta 10 Â· la primera es la principal
                     </span>
                   </div>
                   <button
@@ -262,14 +276,14 @@ export function AdminProductFormModal({
 
                 <div className="flex flex-wrap gap-2">
                   {images.map((image, index) => (
-                    <div key={index} className="relative flex w-20 flex-col gap-1">
+                    <div key={image || `empty-${index}`} className="relative flex w-20 flex-col gap-1">
                       <div className="relative size-20 overflow-hidden rounded-wf-sm border border-wf-line-strong bg-wf-canvas">
                         {image.trim() ? (
                           <div
                             aria-hidden
                             className="size-full bg-cover bg-center"
                             style={{
-                              backgroundImage: `url("${image.replace(/"/g, "%22")}")`,
+                              backgroundImage: `url("${(resolveImageUrl(image) ?? image).replace(/"/g, "%22")}")`,
                             }}
                           />
                         ) : (
@@ -297,7 +311,7 @@ export function AdminProductFormModal({
                         htmlFor={`product-image-file-${index}`}
                         className="cursor-pointer text-center text-[10px] text-wf-ink-secondary underline"
                       >
-                        {uploadingIndex === index ? "Subiendo…" : "Subir archivo"}
+                        {uploadingIndex === index ? "Subiendoâ€¦" : "Subir archivo"}
                       </label>
                       <input
                         id={`product-image-file-${index}`}
@@ -313,7 +327,7 @@ export function AdminProductFormModal({
                         onClick={() => removeImage(index)}
                         className="absolute -right-1 top-7 flex size-5 items-center justify-center rounded-full border border-wf-line-strong bg-wf-surface text-xs text-wf-ink-secondary"
                       >
-                        ×
+                        Ã—
                       </button>
                     </div>
                   ))}
@@ -376,7 +390,7 @@ export function AdminProductFormModal({
                     htmlFor="product-subcategory"
                     className="text-sm font-medium text-wf-ink"
                   >
-                    Subcategoría
+                    SubcategorÃ­a
                   </label>
                   <input
                     id="product-subcategory"
@@ -392,7 +406,7 @@ export function AdminProductFormModal({
                   htmlFor="product-category"
                   className="text-sm font-medium text-wf-ink"
                 >
-                  Categoría
+                  CategorÃ­a
                 </label>
                 <select
                   id="product-category"
@@ -400,7 +414,7 @@ export function AdminProductFormModal({
                   onChange={(event) => setCategory(event.target.value)}
                   className="h-10 rounded-wf-sm border border-wf-line-strong bg-wf-surface px-3 text-sm text-wf-ink outline-none"
                 >
-                  <option value="">Seleccionar categoría</option>
+                  <option value="">Seleccionar categorÃ­a</option>
                   {categories.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.name}
@@ -478,7 +492,7 @@ export function AdminProductFormModal({
                   htmlFor="product-description"
                   className="text-sm font-medium text-wf-ink"
                 >
-                  Descripción
+                  DescripciÃ³n
                 </label>
                 <textarea
                   id="product-description"
@@ -500,7 +514,7 @@ export function AdminProductFormModal({
                     id="product-highlights"
                     value={highlights}
                     onChange={(event) => setHighlights(event.target.value)}
-                    placeholder="Uno por línea"
+                    placeholder="Uno por lÃ­nea"
                     className="h-24 rounded-wf-sm border border-wf-line-strong bg-wf-surface p-3 text-sm text-wf-ink outline-none"
                   />
                 </div>
@@ -515,7 +529,7 @@ export function AdminProductFormModal({
                     id="product-specs"
                     value={specs}
                     onChange={(event) => setSpecs(event.target.value)}
-                    placeholder="Etiqueta: valor, uno por línea"
+                    placeholder="Etiqueta: valor, uno por lÃ­nea"
                     className="h-24 rounded-wf-sm border border-wf-line-strong bg-wf-surface p-3 text-sm text-wf-ink outline-none"
                   />
                 </div>
@@ -569,10 +583,10 @@ export function AdminProductFormModal({
             </button>
             <button
               type="submit"
-              disabled={uploadingIndex !== null}
+              disabled={uploadingIndex !== null || saving}
               className="flex h-10 w-[160px] items-center justify-center rounded-wf-sm bg-wf-inverse text-sm font-medium text-wf-on-inverse disabled:opacity-60"
             >
-              {product ? "Guardar cambios" : "Guardar producto"}
+              {saving ? "Guardandoâ€¦" : product ? "Guardar cambios" : "Guardar producto"}
             </button>
           </footer>
         </form>
@@ -580,3 +594,4 @@ export function AdminProductFormModal({
     </div>
   );
 }
+

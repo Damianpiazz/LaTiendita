@@ -449,6 +449,7 @@ describe("admin.service", () => {
       headers: { Authorization: "Bearer test-token" },
     });
     expect(get).toHaveBeenCalledWith("/api/orders/admin/stats", {
+      params: { from: expect.any(String), to: expect.any(String) },
       headers: { Authorization: "Bearer test-token" },
     });
     expect(get).not.toHaveBeenCalledWith("/admin/orders");

@@ -68,26 +68,42 @@ public class AdminOrderService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    public AdminOrderStatsResponse statsForAdmin() {
+    public AdminOrderStatsResponse statsForAdmin(Instant from, Instant to) {
         CurrentUser.requireAdmin();
-        long total = orderRepository.count();
-        long pending = orderRepository.countByStatus(OrderStatus.PENDING);
-        long paid = orderRepository.countByStatus(OrderStatus.PAID);
-        long shipped = orderRepository.countByStatus(OrderStatus.SHIPPED);
-        long delivered = orderRepository.countByStatus(OrderStatus.DELIVERED);
-        long cancelled = orderRepository.countByStatus(OrderStatus.CANCELLED);
-
-        Instant periodStart = LocalDate.now(clock).minusDays(29)
-                .atStartOfDay(ZoneOffset.UTC).toInstant();
-        long cancelledInPeriod = orderRepository.countByStatusAndCreatedAtGreaterThanEqual(
-                OrderStatus.CANCELLED, periodStart);
+        long total = countInPeriod(null, from, to);
+        long pending = countInPeriod(OrderStatus.PENDING, from, to);
+        long paid = countInPeriod(OrderStatus.PAID, from, to);
+        long shipped = countInPeriod(OrderStatus.SHIPPED, from, to);
+        long delivered = countInPeriod(OrderStatus.DELIVERED, from, to);
+        long cancelled = countInPeriod(OrderStatus.CANCELLED, from, to);
 
         return new AdminOrderStatsResponse(
                 total,
                 pending + paid,
-                cancelledInPeriod,
+                cancelled,
                 new AdminOrderStatsResponse.StatusCounts(
                         total, pending, paid, shipped, delivered, cancelled));
+    }
+
+    /**
+     * Contadores acotados a la misma ventana que el listado ({@code from} inclusive,
+     * {@code to} exclusive sobre {@code createdAt}); sin rango valen para todo el histórico.
+     */
+    private long countInPeriod(OrderStatus status, Instant from, Instant to) {
+        Specification<OrderEntity> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (from != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), from));
+            }
+            if (to != null) {
+                predicates.add(cb.lessThan(root.get("createdAt"), to));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+        return orderRepository.count(spec);
     }
 
     public AdminOrderSummaryResponse summaryForAdmin() {

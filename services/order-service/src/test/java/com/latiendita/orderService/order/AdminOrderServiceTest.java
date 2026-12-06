@@ -143,26 +143,23 @@ class AdminOrderServiceTest {
     void shouldRequireAdminRoleForStats() {
         setHeaders("customer-1", "cliente");
 
-        assertThatThrownBy(() -> adminOrderService.statsForAdmin())
+        assertThatThrownBy(() -> adminOrderService.statsForAdmin(null, null))
                 .isInstanceOf(AdminRoleRequiredException.class);
         verifyNoInteractions(orderRepository);
     }
 
     @Test
     void shouldComputeAdminStatsWithStatusCountsAndPeriodCancelled() {
-        LocalDate today = NOW.atZone(UTC).toLocalDate();
-        Instant periodStart = today.minusDays(29).atStartOfDay(UTC).toInstant();
+        // Contados en orden: total, PENDING, PAID, SHIPPED, DELIVERED, CANCELLED.
+        when(orderRepository.count(any(Specification.class)))
+                .thenReturn(48L)
+                .thenReturn(12L)
+                .thenReturn(8L)
+                .thenReturn(5L)
+                .thenReturn(21L)
+                .thenReturn(2L);
 
-        when(orderRepository.count()).thenReturn(48L);
-        when(orderRepository.countByStatus(OrderStatus.PENDING)).thenReturn(12L);
-        when(orderRepository.countByStatus(OrderStatus.PAID)).thenReturn(8L);
-        when(orderRepository.countByStatus(OrderStatus.SHIPPED)).thenReturn(5L);
-        when(orderRepository.countByStatus(OrderStatus.DELIVERED)).thenReturn(21L);
-        when(orderRepository.countByStatus(OrderStatus.CANCELLED)).thenReturn(2L);
-        when(orderRepository.countByStatusAndCreatedAtGreaterThanEqual(
-                OrderStatus.CANCELLED, periodStart)).thenReturn(2L);
-
-        AdminOrderStatsResponse stats = adminOrderService.statsForAdmin();
+        AdminOrderStatsResponse stats = adminOrderService.statsForAdmin(null, null);
 
         assertThat(stats.totalOrders()).isEqualTo(48L);
         assertThat(stats.pendingDispatch()).isEqualTo(20L);

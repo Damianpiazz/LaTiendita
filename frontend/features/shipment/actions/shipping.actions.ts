@@ -96,10 +96,9 @@ export async function saveShippingAddress(
   }
 
   const requested = readText(formData.get("next"));
-  // Only internal absolute paths are accepted: an external value would turn
-  // this action into an open redirect.
-  const next = requested.startsWith("/") && !requested.startsWith("//") ? requested : "";
-  redirect(next || "/checkout/pago");
+  const ALLOWED_NEXT_PATHS = new Set(["/checkout/pago", "/mi-cuenta/direcciones"]);
+  const next = ALLOWED_NEXT_PATHS.has(requested) ? requested : "/checkout/pago";
+  redirect(next);
 }
 
 export async function deleteShippingAddress(addressId: number): Promise<void> {

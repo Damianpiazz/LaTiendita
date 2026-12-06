@@ -113,15 +113,18 @@ export function AdminReviewsWorkspace({
 
   async function publish(review: AdminReview) {
     setBusy(true);
-    const result = await moderateAdminReview(review.id, "approved", undefined);
-    setBusy(false);
+    try {
+      const result = await moderateAdminReview(review.id, "approved", undefined);
 
-    if (result.ok) {
-      setDetail(null);
-      setMessage("Reseña publicada.");
-      await reload();
-    } else {
-      setDetailError(result.error);
+      if (result.ok) {
+        setDetail(null);
+        setMessage("Reseña publicada.");
+        await reload();
+      } else {
+        setDetailError(result.error);
+      }
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -131,15 +134,18 @@ export function AdminReviewsWorkspace({
     }
 
     setBusy(true);
-    const result = await moderateAdminReview(takedown.id, "rejected", reason);
-    setBusy(false);
+    try {
+      const result = await moderateAdminReview(takedown.id, "rejected", reason);
 
-    if (result.ok) {
-      setTakedown(null);
-      setMessage("Reseña dada de baja.");
-      await reload();
-    } else {
-      setTakedownError(result.error);
+      if (result.ok) {
+        setTakedown(null);
+        setMessage("Reseña dada de baja.");
+        await reload();
+      } else {
+        setTakedownError(result.error);
+      }
+    } finally {
+      setBusy(false);
     }
   }
 

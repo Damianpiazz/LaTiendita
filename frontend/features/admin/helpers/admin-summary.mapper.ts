@@ -62,28 +62,32 @@ export function percentDelta(current: number, previous: number): number {
   return roundPercent(((current - previous) / previous) * 100);
 }
 
+const ADMIN_DATE_LABEL_FORMATTER = new Intl.DateTimeFormat("es-AR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: AR_TIME_ZONE,
+});
+
+const PLACED_AT_FORMATTER = new Intl.DateTimeFormat("es-AR", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: AR_TIME_ZONE,
+});
+
 export function formatAdminDateLabel(date: Date): string {
-  const formatted = new Intl.DateTimeFormat("es-AR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: AR_TIME_ZONE,
-  }).format(date);
+  const formatted = ADMIN_DATE_LABEL_FORMATTER.format(date);
   return (formatted.charAt(0).toUpperCase() + formatted.slice(1)).replace(",", "");
 }
 
 export function formatPlacedAt(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  const parts = new Intl.DateTimeFormat("es-AR", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-    timeZone: AR_TIME_ZONE,
-  }).formatToParts(date);
+  const parts = PLACED_AT_FORMATTER.formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
   return `${get("day")}/${get("month")} · ${get("hour")}:${get("minute")}`;

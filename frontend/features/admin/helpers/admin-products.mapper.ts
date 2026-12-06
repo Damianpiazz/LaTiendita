@@ -13,6 +13,7 @@ export type AdminProductApi = {
   stock: number;
   status: string;
   published: boolean;
+  imageUrl?: string | null;
 };
 
 /** Frozen `AdminProductSummaryResponse` served by the summary endpoint (spec S3). */
@@ -58,6 +59,7 @@ export function mapAdminProduct(dto: AdminProductApi): AdminProduct {
     stock: asNumber(dto.stock),
     status,
     published: Boolean(dto.published),
+    images: dto.imageUrl ? [dto.imageUrl] : [],
   };
 }
 

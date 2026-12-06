@@ -5,6 +5,29 @@ import { LowStockCard } from "@/features/admin/components/low-stock-card";
 import { RecentOrders } from "@/features/admin/components/recent-orders";
 import { SalesChart } from "@/features/admin/components/sales-chart";
 import { getAdminSummary } from "@/features/admin/services/admin.service";
+import type { AdminSummary } from "@/features/admin/types";
+
+function emptySummary(): AdminSummary {
+  return {
+    dateLabel: "—",
+    updatedLabel: "No disponible",
+    salesToday: 0,
+    ordersToday: 0,
+    salesDelta: 0,
+    pendingOrders: 0,
+    pendingWithoutPayment: 0,
+    paymentsToClear: 0,
+    paymentsInReview: 0,
+    lowStockThreshold: 10,
+    lowStockTotal: 0,
+    weekDelta: 0,
+    weekOrders: 0,
+    salesByDay: [],
+    recentOrders: [],
+    lowStockProducts: [],
+    recentActivity: [],
+  };
+}
 
 /**
  * `Admin Resumen Wireframe` of the design file.
@@ -13,7 +36,12 @@ import { getAdminSummary } from "@/features/admin/services/admin.service";
  * stock/activity column, all fed by the cached summary endpoint.
  */
 export async function AdminSummaryPage() {
-  const summary = await getAdminSummary();
+  let summary: AdminSummary;
+  try {
+    summary = await getAdminSummary();
+  } catch {
+    summary = emptySummary();
+  }
 
   return (
     <div className="flex flex-col gap-6">

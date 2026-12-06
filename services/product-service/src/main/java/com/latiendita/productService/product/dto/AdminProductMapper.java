@@ -32,6 +32,7 @@ public final class AdminProductMapper {
                 entity.getPrice(),
                 entity.getQuantity(),
                 status(entity.getQuantity(), published),
-                published);
+                published,
+                entity.getImageUrl());
     }
 }

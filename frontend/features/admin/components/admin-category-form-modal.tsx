@@ -1,8 +1,10 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
+import { uploadAdminCategoryImage } from "@/features/admin/actions/category-actions";
 import type { AdminCategory, AdminCategoryPayload } from "@/features/admin/types";
+import { resolveImageUrl } from "@/lib/images/resolve-image-url";
 
 type AdminCategoryFormModalProps = {
   category?: AdminCategory;
@@ -35,17 +37,44 @@ export function AdminCategoryFormModal({
 
   const [name, setName] = useState(category?.name ?? "");
   const [slug, setSlug] = useState(category?.slug ?? "");
-  const [slugEdited, setSlugEdited] = useState(Boolean(category));
+  const slugEditedRef = useRef(Boolean(category));
   const [description, setDescription] = useState(category?.description ?? "");
   const [imageUrl, setImageUrl] = useState(category?.imageUrl ?? "");
   const [active, setActive] = useState(category?.active ?? true);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   const featured = Boolean(category?.featured);
 
   function handleNameChange(value: string) {
     setName(value);
-    if (!slugEdited) {
+    if (!slugEditedRef.current) {
       setSlug(slugify(value));
+    }
+  }
+
+  async function handleImageUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+
+    setUploadError("");
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const uploaded = await uploadAdminCategoryImage(formData);
+      setImageUrl(uploaded.url);
+    } catch (error) {
+      setUploadError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo subir la imagen. Intentá de nuevo.",
+      );
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -100,8 +129,20 @@ export function AdminCategoryFormModal({
 
               <div className="flex flex-col gap-3">
                 <span className="text-sm font-medium text-wf-ink">Imagen</span>
-                <div className="flex h-[124px] items-center justify-center rounded-wf-md bg-wf-subtle text-xs text-wf-ink-subtle">
-                  [ Imagen ]
+                <div className="relative h-[124px] w-full overflow-hidden rounded-wf-md border border-wf-line-strong bg-wf-subtle">
+                  {imageUrl.trim() ? (
+                    <div
+                      aria-hidden
+                      className="size-full bg-cover bg-center"
+                      style={{
+                        backgroundImage: `url("${(resolveImageUrl(imageUrl) ?? imageUrl).replace(/"/g, "%22")}")`,
+                      }}
+                    />
+                  ) : (
+                    <span className="flex size-full items-center justify-center text-xs text-wf-ink-subtle">
+                      [ Imagen ]
+                    </span>
+                  )}
                 </div>
                 <label htmlFor={imageId} className="text-sm font-medium text-wf-ink">
                   URL de imagen
@@ -113,16 +154,35 @@ export function AdminCategoryFormModal({
                   placeholder="Ej. /images/remeras.jpg"
                   className="h-10 rounded-wf-sm border border-wf-line-strong bg-wf-surface px-3 text-sm text-wf-ink outline-none"
                 />
-                <div className="flex flex-col gap-0.5">
-                  <p className="text-xs text-wf-ink-muted">
-                    {category
-                      ? "Imagen actual de la categoría."
-                      : "Subí una imagen para la categoría."}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label
+                    htmlFor={`${imageId}-file`}
+                    className="cursor-pointer text-sm font-medium text-wf-ink-secondary underline"
+                  >
+                    {uploading ? "Subiendo…" : "Subir archivo"}
+                  </label>
+                  <input
+                    id={`${imageId}-file`}
+                    type="file"
+                    accept="image/*"
+                    disabled={uploading}
+                    onChange={(event) => void handleImageUpload(event)}
+                    className="sr-only"
+                  />
                   <p className="text-xs text-wf-ink-subtle">
                     PNG o JPG · recomendado 400 × 400
                   </p>
                 </div>
+                {uploadError ? (
+                  <p role="alert" className="text-xs font-medium text-wf-ink">
+                    {uploadError}
+                  </p>
+                ) : null}
+                <p className="text-xs text-wf-ink-muted">
+                  {category
+                    ? "Imagen actual de la categoría."
+                    : "Subí una imagen para la categoría."}
+                </p>
               </div>
 
               <div className="flex flex-col gap-2">
@@ -146,7 +206,7 @@ export function AdminCategoryFormModal({
                   id={slugId}
                   value={slug}
                   onChange={(event) => {
-                    setSlugEdited(true);
+                    slugEditedRef.current = true;
                     setSlug(slugify(event.target.value));
                   }}
                   placeholder="/categorias/remeras"

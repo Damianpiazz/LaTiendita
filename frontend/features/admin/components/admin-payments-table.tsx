@@ -83,95 +83,96 @@ export function AdminPaymentsTable({
       </div>
 
       <div className="overflow-x-auto">
-        <div role="table" aria-label="Pagos" className="min-w-[1096px]">
-          <div
-            role="row"
-            className="flex h-10 items-center border-y border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted"
-          >
-            <div role="columnheader" className="w-[110px]">
-              Pago
-            </div>
-            <div role="columnheader" className="w-[100px]">
-              Pedido
-            </div>
-            <div role="columnheader" className="w-[210px]">
-              Cliente
-            </div>
-            <div role="columnheader" className="w-[190px]">
-              Método
-            </div>
-            <div role="columnheader" className="w-[130px]">
-              Fecha
-            </div>
-            <div role="columnheader" className="w-[110px]">
-              Monto
-            </div>
-            <div role="columnheader" className="w-[130px]">
-              Estado
-            </div>
-            <div role="columnheader" className="flex-1 text-right">
-              Acciones
-            </div>
-          </div>
+        <table aria-label="Pagos" className="w-full min-w-[1096px] border-collapse">
+          <thead>
+            <tr className="flex h-10 items-center border-y border-wf-line bg-wf-canvas px-5 text-xs text-wf-ink-muted">
+              <th scope="col" className="w-[110px] text-left font-normal">
+                Pago
+              </th>
+              <th scope="col" className="w-[100px] text-left font-normal">
+                Pedido
+              </th>
+              <th scope="col" className="w-[210px] text-left font-normal">
+                Cliente
+              </th>
+              <th scope="col" className="w-[190px] text-left font-normal">
+                Método
+              </th>
+              <th scope="col" className="w-[130px] text-left font-normal">
+                Fecha
+              </th>
+              <th scope="col" className="w-[110px] text-left font-normal">
+                Monto
+              </th>
+              <th scope="col" className="w-[130px] text-left font-normal">
+                Estado
+              </th>
+              <th scope="col" className="flex-1 text-right font-normal">
+                Acciones
+              </th>
+            </tr>
+          </thead>
 
-          {payments.items.map((payment) => (
-            <div
-              key={payment.id}
-              role="row"
-              className="flex h-16 items-center border-b border-wf-line px-5 text-sm last:border-b-0"
-            >
-              <div role="cell" className="w-[110px] font-medium text-wf-ink">
-                {payment.id}
-              </div>
-              <div role="cell" className="w-[100px] text-wf-ink-secondary">
-                {payment.orderId}
-              </div>
-
-              <div role="cell" className="flex w-[210px] min-w-0 flex-col gap-1">
-                <span className="truncate font-medium text-wf-ink">
-                  {payment.customer}
-                </span>
-                {payment.email ? (
-                  <span className="truncate text-xs text-wf-ink-muted">
-                    {payment.email}
-                  </span>
-                ) : null}
-              </div>
-
-              <div role="cell" className="flex w-[190px] min-w-0 flex-col gap-1">
-                <span className="truncate text-wf-ink-secondary">
-                  {payment.provider}
-                </span>
-                <span className="truncate text-xs text-wf-ink-muted">
-                  {payment.method}
-                </span>
-              </div>
-
-              <div role="cell" className="w-[130px] text-wf-ink-muted">
-                {payment.paidAt}
-              </div>
-              <div role="cell" className="w-[110px] font-medium text-wf-ink">
-                {formatPrice(payment.amount)}
-              </div>
-              <div role="cell" className="w-[130px]">
-                <PaymentStatusBadge status={payment.status} />
-              </div>
-              <div
-                role="cell"
-                className="flex flex-1 justify-end font-medium text-wf-ink-secondary"
+          <tbody>
+            {payments.items.map((payment) => (
+              <tr
+                key={payment.id}
+                className="flex h-16 items-center border-b border-wf-line px-5 text-sm last:border-b-0"
               >
-                <button
-                  type="button"
-                  onClick={() => onSelect(payment)}
-                  aria-label={`Ver detalle del pago ${payment.id}`}
-                  className="underline-offset-2 hover:text-wf-ink hover:underline"
-                >
-                  Ver →
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+                <td className="w-[110px] font-medium text-wf-ink">
+                  <span className="block truncate" title={payment.id}>
+                    {payment.id}
+                  </span>
+                </td>
+                <td className="w-[100px] text-wf-ink-secondary">
+                  <span className="block truncate" title={payment.orderId}>
+                    {payment.orderId}
+                  </span>
+                </td>
+
+                <td className="flex w-[210px] min-w-0 flex-col gap-1">
+                  <span className="truncate font-medium text-wf-ink">
+                    {payment.customer}
+                  </span>
+                  {payment.email ? (
+                    <span className="truncate text-xs text-wf-ink-muted">
+                      {payment.email}
+                    </span>
+                  ) : null}
+                </td>
+
+                <td className="flex w-[190px] min-w-0 flex-col gap-1">
+                  <span className="truncate text-wf-ink-secondary">
+                    {payment.provider}
+                  </span>
+                  <span className="truncate text-xs text-wf-ink-muted">
+                    {payment.method}
+                  </span>
+                </td>
+
+                <td className="w-[130px] text-wf-ink-muted">
+                  {payment.paidAt}
+                </td>
+                <td className="w-[110px] font-medium text-wf-ink">
+                  {formatPrice(payment.amount)}
+                </td>
+                <td className="w-[130px]">
+                  <PaymentStatusBadge status={payment.status} />
+                </td>
+                <td className="flex flex-1 justify-end font-medium text-wf-ink-secondary">
+                  <button
+                    type="button"
+                    onClick={() => onSelect(payment)}
+                    aria-label={`Ver detalle del pago ${payment.id}`}
+                    className="underline-offset-2 hover:text-wf-ink hover:underline"
+                  >
+                    Ver →
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );
