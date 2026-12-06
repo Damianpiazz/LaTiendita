@@ -1,185 +1,192 @@
 {
-  "version": 2,
   "skills": {
     "docker-compose-patterns": {
-      "source": "docker/skills",
       "commit": "caeee2024f7527d890a29dd1732b62a112f56d0e",
-      "sourceType": "github",
+      "computedHash": "fd752b44e789bbf42f8c0edd92df89c84871d46aee92785230e5260f866e8f99",
       "skillPath": "skills/docker-compose-patterns/SKILL.md",
-      "computedHash": "fd752b44e789bbf42f8c0edd92df89c84871d46aee92785230e5260f866e8f99"
+      "source": "docker/skills",
+      "sourceType": "github"
     },
     "docker-patterns": {
-      "source": "affaan-m/ECC",
       "commit": "3f14a103a8694e51c1df9a806217a6d0b5f7a6f7",
-      "sourceType": "github",
+      "computedHash": "337f3f83dd67896b17c129619dbfdbc0db3c3c54adcb2e519bd9fce90fb49478",
       "skillPath": "skills/docker-patterns/SKILL.md",
-      "computedHash": "337f3f83dd67896b17c129619dbfdbc0db3c3c54adcb2e519bd9fce90fb49478"
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
     },
     "documentation": {
-      "source": "anthropics/knowledge-work-plugins",
-      "sourceType": "github",
+      "computedHash": "d401429502dcfb37aadfbeddcc3577a9618c393555d305c56821800570dcd1ed",
       "skillPath": "engineering/skills/documentation/SKILL.md",
-      "computedHash": "d401429502dcfb37aadfbeddcc3577a9618c393555d305c56821800570dcd1ed"
+      "source": "anthropics/knowledge-work-plugins",
+      "sourceType": "github"
     },
     "expose-localhost": {
-      "source": "ngrok/skills",
       "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
-      "sourceType": "github",
+      "computedHash": "b623cf95b723a6cf2bdc9f7f74b4ddf9a019da3ab159ebe3480a5354c6bbb843",
       "skillPath": "skills/expose-localhost/SKILL.md",
-      "computedHash": "b623cf95b723a6cf2bdc9f7f74b4ddf9a019da3ab159ebe3480a5354c6bbb843"
+      "source": "ngrok/skills",
+      "sourceType": "github"
     },
     "floci": {
-      "source": "floci-io/floci-cli",
-      "sourceType": "github",
+      "computedHash": "6a30fa0268ee84936c009c966dfbf8e4371735755058a8370eca436b6e4bf67d",
       "skillPath": "skills/floci/SKILL.md",
-      "computedHash": "6a30fa0268ee84936c009c966dfbf8e4371735755058a8370eca436b6e4bf67d"
+      "source": "floci-io/floci-cli",
+      "sourceType": "github"
     },
     "frontend-design": {
-      "source": "anthropics/skills",
-      "sourceType": "github",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
       "skillPath": "skills/frontend-design/SKILL.md",
-      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c"
+      "source": "anthropics/skills",
+      "sourceType": "github"
     },
     "java-microservices": {
-      "source": "pluginagentmarketplace/custom-plugin-java",
       "commit": "51aa571c25436e667618e27b8ac8c1d500d62aa2",
-      "sourceType": "github",
+      "computedHash": "eff988f752f293ac227d2523db6a76409c1eeb0b7724f1be6ce91d3ca9716379",
       "skillPath": "skills/java-microservices/SKILL.md",
-      "computedHash": "eff988f752f293ac227d2523db6a76409c1eeb0b7724f1be6ce91d3ca9716379"
+      "source": "pluginagentmarketplace/custom-plugin-java",
+      "sourceType": "github"
     },
     "java-springboot": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/java-springboot/SKILL.md",
-      "computedHash": ""
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
     },
     "mermaid-diagrams": {
-      "source": "softaworks/agent-toolkit",
       "commit": "3027f20f3181758385a1bb8c022d4041dfb4de84",
-      "sourceType": "github",
+      "computedHash": "c425d7bc17756e5c0538e57286a008b18a45d0967401695c003692badf0cb37a",
       "skillPath": "skills/mermaid-diagrams/SKILL.md",
-      "computedHash": "c425d7bc17756e5c0538e57286a008b18a45d0967401695c003692badf0cb37a"
+      "source": "softaworks/agent-toolkit",
+      "sourceType": "github"
     },
     "modern-javascript-patterns": {
-      "source": "wshobson/agents",
       "commit": "42203085cfc5736204bf0f6d436dff7e1da0bf3f",
-      "sourceType": "github",
+      "computedHash": "9b0a9226c7006b041f30969d055e1ed9ef8267cc1cf59819552503ff477cae36",
       "skillPath": "plugins/javascript-typescript/skills/modern-javascript-patterns/SKILL.md",
-      "computedHash": "9b0a9226c7006b041f30969d055e1ed9ef8267cc1cf59819552503ff477cae36"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "multi-stage-dockerfile": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/multi-stage-dockerfile/SKILL.md",
-      "computedHash": ""
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
     },
     "ngrok-engine": {
-      "source": "ngrok/skills",
       "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
-      "sourceType": "github",
+      "computedHash": "bc2142b18cb61a736ed6f7c6bc71dd1297443ed8b51c19097951c72c1753c101",
       "skillPath": "skills/ngrok-engine/SKILL.md",
-      "computedHash": "bc2142b18cb61a736ed6f7c6bc71dd1297443ed8b51c19097951c72c1753c101"
+      "source": "ngrok/skills",
+      "sourceType": "github"
     },
     "ngrok-setup": {
-      "source": "ngrok/skills",
       "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
-      "sourceType": "github",
+      "computedHash": "f6c196e8bfa7fc3eb3360142bf9bb5e46eeceff190b1988bb4c1c91d90a0979e",
       "skillPath": "skills/ngrok-setup/SKILL.md",
-      "computedHash": "f6c196e8bfa7fc3eb3360142bf9bb5e46eeceff190b1988bb4c1c91d90a0979e"
+      "source": "ngrok/skills",
+      "sourceType": "github"
     },
     "ngrok-surfaces": {
-      "source": "ngrok/skills",
       "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
-      "sourceType": "github",
+      "computedHash": "faa77231c4cd30f6db5a03d2b6be7844a2e33cc6dd43b07bd2c8123f2f8eff40",
       "skillPath": "skills/ngrok-surfaces/SKILL.md",
-      "computedHash": "faa77231c4cd30f6db5a03d2b6be7844a2e33cc6dd43b07bd2c8123f2f8eff40"
+      "source": "ngrok/skills",
+      "sourceType": "github"
     },
     "open-pencil": {
-      "source": "open-pencil/open-pencil",
-      "sourceType": "github",
+      "computedHash": "cd15a40bfd7b8713a6e218db08159dde9b2509a5943739fb6c1a3e9896424df6",
       "skillPath": "skills/open-pencil/SKILL.md",
-      "computedHash": "cd15a40bfd7b8713a6e218db08159dde9b2509a5943739fb6c1a3e9896424df6"
+      "source": "open-pencil/open-pencil",
+      "sourceType": "github"
     },
     "provision-sandbox-access": {
-      "source": "ngrok/skills",
       "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
-      "sourceType": "github",
+      "computedHash": "985b19838a0461336020f244c94c98ece789a861eb106e38a3138241099d9283",
       "skillPath": "skills/provision-sandbox-access/SKILL.md",
-      "computedHash": "985b19838a0461336020f244c94c98ece789a861eb106e38a3138241099d9283"
+      "source": "ngrok/skills",
+      "sourceType": "github"
+    },
+    "react-doctor": {
+      "commit": "04648c5fbb38e45c3b8f252374ecaae65c241dac",
+      "computedHash": "254cf9b310d844eef810660d6cf51b435c298473a594e8f99a761772a3c39b2a",
+      "skillPath": "skills/react-doctor/SKILL.md",
+      "source": "millionco/react-doctor",
+      "sourceType": "github"
     },
     "receive-webhooks": {
-      "source": "ngrok/skills",
       "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
-      "sourceType": "github",
+      "computedHash": "91db474e54af921d736b50fa4faffc51260c530fb7921b74f6abafe4e81d18fc",
       "skillPath": "skills/receive-webhooks/SKILL.md",
-      "computedHash": "91db474e54af921d736b50fa4faffc51260c530fb7921b74f6abafe4e81d18fc"
+      "source": "ngrok/skills",
+      "sourceType": "github"
     },
     "run-mcp-gateway": {
-      "source": "ngrok/skills",
       "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
-      "sourceType": "github",
+      "computedHash": "42a1953f06d6b2f71b94eaa1a14b3cd4c839af59cc0ffd99c9affdfa5fad8cb1",
       "skillPath": "skills/run-mcp-gateway/SKILL.md",
-      "computedHash": "42a1953f06d6b2f71b94eaa1a14b3cd4c839af59cc0ffd99c9affdfa5fad8cb1"
+      "source": "ngrok/skills",
+      "sourceType": "github"
     },
     "secure-endpoint": {
-      "source": "ngrok/skills",
       "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
-      "sourceType": "github",
+      "computedHash": "940081f967587b40b89e2dd9363da241a1b3c473b9463f944d24c40219a6afd0",
       "skillPath": "skills/secure-endpoint/SKILL.md",
-      "computedHash": "940081f967587b40b89e2dd9363da241a1b3c473b9463f944d24c40219a6afd0"
+      "source": "ngrok/skills",
+      "sourceType": "github"
     },
     "shadcn": {
-      "source": "shadcn-ui/ui",
       "commit": "968d8cb9dc42ae5d52e8fd356cf84596ec832a26",
-      "sourceType": "github",
+      "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8",
       "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8"
+      "source": "shadcn-ui/ui",
+      "sourceType": "github"
     },
     "springboot-security": {
-      "source": "affaan-m/ecc",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/springboot-security/SKILL.md",
-      "computedHash": ""
+      "source": "affaan-m/ecc",
+      "sourceType": "github"
     },
     "terraform-style-guide": {
-      "source": "hashicorp/agent-skills",
-      "sourceType": "github",
+      "computedHash": "39a686ad7d71d99e5fbead0a5cbd666c096af8d38d152f7597eb314e5b2b622c",
       "skillPath": "plugins/terraform/skills/terraform-style-guide/SKILL.md",
-      "computedHash": "39a686ad7d71d99e5fbead0a5cbd666c096af8d38d152f7597eb314e5b2b622c"
+      "source": "hashicorp/agent-skills",
+      "sourceType": "github"
     },
     "terraform-test": {
-      "source": "hashicorp/agent-skills",
-      "sourceType": "github",
+      "computedHash": "8c66c1856320d5b74eb54b89f9c2553ff7e5733bfc08135edd922830287d0c0f",
       "skillPath": "plugins/terraform/skills/terraform-test/SKILL.md",
-      "computedHash": "8c66c1856320d5b74eb54b89f9c2553ff7e5733bfc08135edd922830287d0c0f"
+      "source": "hashicorp/agent-skills",
+      "sourceType": "github"
     },
     "troubleshoot-ngrok": {
-      "source": "ngrok/skills",
       "commit": "c8bbfa4d2519ee2e27cabcb2c49e2cb45ae8b0fe",
-      "sourceType": "github",
+      "computedHash": "74d494ff95d058ac6b517858d14760cede43131d9b1658df02ca4a4bde52eee3",
       "skillPath": "skills/troubleshoot-ngrok/SKILL.md",
-      "computedHash": "74d494ff95d058ac6b517858d14760cede43131d9b1658df02ca4a4bde52eee3"
+      "source": "ngrok/skills",
+      "sourceType": "github"
     },
     "ui-ux-pro-max": {
-      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
       "commit": "f984fcd3dec8c71cf88f2b47ff8acd0ff4ca99c2",
-      "sourceType": "github",
+      "computedHash": "360159cc275aac0ad40ba97927224bdd5e44f703666b42cd956af16caf1a1fea",
       "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
-      "computedHash": "360159cc275aac0ad40ba97927224bdd5e44f703666b42cd956af16caf1a1fea"
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
     },
     "vercel-react-best-practices": {
-      "source": "vercel-labs/agent-skills",
       "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
-      "sourceType": "github",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
       "skillPath": "skills/react-best-practices/SKILL.md",
-      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299"
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     },
     "vitest": {
-      "source": "antfu/skills",
       "commit": "4a6bb39e7b45e26402eb215393c51ccf5df1ca4c",
-      "sourceType": "github",
+      "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d",
       "skillPath": "skills/vitest/SKILL.md",
-      "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d"
+      "source": "antfu/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
