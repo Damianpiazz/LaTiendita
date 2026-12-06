@@ -14,6 +14,7 @@ export type CustomerOrderDetail = {
   status: string;
   total: number;
   createdAt?: string | null;
+  updatedAt?: string | null;
   cancelReason?: string | null;
   items: CustomerOrderItem[];
 };

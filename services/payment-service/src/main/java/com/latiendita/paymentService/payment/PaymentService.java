@@ -1,4 +1,4 @@
-package com.latiendita.paymentService.payment;
+﻿package com.latiendita.paymentService.payment;
 
 import com.latiendita.paymentService.CurrentUser;
 import com.latiendita.paymentService.exception.DuplicatePaymentException;
@@ -97,6 +97,10 @@ public class PaymentService {
                 .updatedAt(Instant.now())
                 .build();
 
+        String successUrl = hasText(request.backUrlSuccess()) ? request.backUrlSuccess() : backUrlSuccess;
+        String failureUrl = hasText(request.backUrlFailure()) ? request.backUrlFailure() : backUrlFailure;
+        String pendingUrl = hasText(request.backUrlPending()) ? request.backUrlPending() : backUrlPending;
+
         PaymentGateway.GatewayPreference preference = gateway.createPreference(
                 new PaymentGateway.GatewayPreferenceRequest(
                         order.orderNumber(),
@@ -105,9 +109,9 @@ public class PaymentService {
                         request.payerEmail(),
                         itemsFromOrder(order),
                         notificationUrl,
-                        backUrlSuccess,
-                        backUrlFailure,
-                        backUrlPending,
+                        successUrl,
+                        failureUrl,
+                        pendingUrl,
                         statementDescriptor));
 
         payment.setPreferenceId(preference.preferenceId());
@@ -150,8 +154,8 @@ public class PaymentService {
 
     /**
      * Resuelve el pago por su {@code external_reference} (= orderNumber), que es
-     * el único identificador propio que Mercado Pago devuelve en las back_urls.
-     * Sin esto, la página de retorno del checkout no tendría cómo saber de qué
+     * el Ãºnico identificador propio que Mercado Pago devuelve en las back_urls.
+     * Sin esto, la pÃ¡gina de retorno del checkout no tendrÃ­a cÃ³mo saber de quÃ©
      * orden se trata (el {@code payment_id} del query es el de Mercado Pago, no
      * el nuestro).
      */
@@ -173,7 +177,7 @@ public class PaymentService {
         Instant from = Instant.now().minus(Duration.ofDays(rangeDays));
 
         // Mismo rango que findAdminPayments: el KPI de Resumen y el badge de la
-        // navegación coinciden con la tabla /admin/pagos para la ventana pedida.
+        // navegaciÃ³n coinciden con la tabla /admin/pagos para la ventana pedida.
         BigDecimal paymentsToClear = paymentRepository.sumAmountByStatusSince(
                 PaymentStatus.APPROVED, from);
         long paymentsInReview = paymentRepository.countByStatusSince(PaymentStatus.PENDING, from);
@@ -262,7 +266,7 @@ public class PaymentService {
         PaymentStatus target = gatewayPayment.status();
 
         if (!payment.getStatus().canTransitionTo(target)) {
-            log.info("Notificación obsoleta ignorada: pago {} en {} y el proveedor informa {}",
+            log.info("NotificaciÃ³n obsoleta ignorada: pago {} en {} y el proveedor informa {}",
                     payment.getId(), payment.getStatus(), target);
             return;
         }
@@ -312,7 +316,7 @@ public class PaymentService {
         }
 
         throw new PaymentNotFoundException(
-                "No se encontró un pago registrado para el recurso " + providerPaymentId);
+                "No se encontrÃ³ un pago registrado para el recurso " + providerPaymentId);
     }
 
     private void publishStatusEvent(PaymentEntity payment, PaymentStatus from) {
@@ -335,7 +339,7 @@ public class PaymentService {
                     "PAYMENT_CANCELLED",
                     new PaymentCancelledEvent("PAYMENT_CANCELLED", payment.getId(),
                             payment.getOrderId(), payment.getCustomerId(), occurredAt));
-            default -> log.info("Pago {} pasó de {} a {} sin evento asociado",
+            default -> log.info("Pago {} pasÃ³ de {} a {} sin evento asociado",
                     payment.getId(), from, payment.getStatus());
         }
     }
@@ -346,7 +350,7 @@ public class PaymentService {
         }
         if (!"PENDING".equals(order.status())) {
             throw new InvalidPaymentException(
-                    "El pedido " + order.id() + " no está pendiente de pago (estado actual: "
+                    "El pedido " + order.id() + " no estÃ¡ pendiente de pago (estado actual: "
                             + order.status() + ")");
         }
     }
@@ -369,10 +373,14 @@ public class PaymentService {
     }
 
     /**
-     * Mapea los ítems del pedido a lo que espera el proveedor. `id` va con el
-     * `productId` para poder conciliar contra nuestro catálogo; `description` es
-     * el título, porque order-service no expone descripciones largas.
+     * Mapea los Ã­tems del pedido a lo que espera el proveedor. `id` va con el
+     * `productId` para poder conciliar contra nuestro catÃ¡logo; `description` es
+     * el tÃ­tulo, porque order-service no expone descripciones largas.
      */
+    private static boolean hasTextValue(String value) {
+        return value != null && !value.isBlank();
+    }
+
     private List<PaymentGateway.GatewayPreferenceItem> itemsFromOrder(OrderDto order) {
         return order.items().stream()
                 .map(item -> new PaymentGateway.GatewayPreferenceItem(
@@ -384,3 +392,6 @@ public class PaymentService {
                 .toList();
     }
 }
+
+
+

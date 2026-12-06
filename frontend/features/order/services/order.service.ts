@@ -20,6 +20,7 @@ type OrderDetailDto = {
   status: string;
   total: string | number;
   createdAt?: string | null;
+  updatedAt?: string | null;
   cancelReason?: string | null;
   items?: OrderItemDto[] | null;
 };
@@ -55,6 +56,7 @@ export async function getCustomerOrder(orderId: string): Promise<CustomerOrderDe
       status: data.status,
       total: Number(data.total) || 0,
       createdAt: data.createdAt,
+      updatedAt: data.updatedAt,
       cancelReason: data.cancelReason,
       items: (data.items ?? []).map(toItem),
     };

@@ -133,9 +133,18 @@ export async function POST(request: Request) {
       { headers },
     );
 
+    const origin = new URL(request.url).origin;
+    const confirmationUrl = `${origin}/checkout/confirmacion`;
+
     const { data: payment } = await httpClient.post<PaymentResponse>(
       "/api/payments",
-      { orderId: order.id, payerEmail: user.email },
+      {
+        orderId: order.id,
+        payerEmail: user.email,
+        backUrlSuccess: confirmationUrl,
+        backUrlFailure: confirmationUrl,
+        backUrlPending: confirmationUrl,
+      },
       { headers },
     );
 

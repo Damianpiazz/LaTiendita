@@ -10,4 +10,8 @@ public record CreatePaymentRequest(
 
         @NotBlank(message = "no debe estar en blanco")
         @Email(message = "debe ser un correo válido")
-        String payerEmail) {}
+        String payerEmail,
+
+        String backUrlSuccess,
+        String backUrlFailure,
+        String backUrlPending) {}

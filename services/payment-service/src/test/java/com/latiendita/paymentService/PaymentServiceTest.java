@@ -1,4 +1,4 @@
-package com.latiendita.paymentService;
+﻿package com.latiendita.paymentService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -110,7 +110,7 @@ class PaymentServiceTest {
             return payment;
         });
 
-        PaymentResponse response = paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com"));
+        PaymentResponse response = paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com", null, null, null));
 
         assertThat(response.id()).isEqualTo(1L);
         assertThat(response.orderId()).isEqualTo(7L);
@@ -139,7 +139,7 @@ class PaymentServiceTest {
     void shouldRejectPaymentForOrderThatIsAlreadyPaid() {
         when(orderClient.findById(7L)).thenReturn(order("PAID"));
 
-        assertThatThrownBy(() -> paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com")))
+        assertThatThrownBy(() -> paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com", null, null, null)))
                 .isInstanceOf(DuplicatePaymentException.class);
 
         verify(gatewayFactory, never()).forProvider(any());
@@ -150,7 +150,7 @@ class PaymentServiceTest {
     void shouldRejectPaymentForOrderThatIsNotPending() {
         when(orderClient.findById(7L)).thenReturn(order("SHIPPED"));
 
-        assertThatThrownBy(() -> paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com")))
+        assertThatThrownBy(() -> paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com", null, null, null)))
                 .isInstanceOf(InvalidPaymentException.class);
 
         verify(gatewayFactory, never()).forProvider(any());
@@ -160,7 +160,7 @@ class PaymentServiceTest {
     void shouldRejectPaymentForOrderOfAnotherCustomer() {
         when(orderClient.findById(7L)).thenReturn(orderForCustomer("999"));
 
-        assertThatThrownBy(() -> paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com")))
+        assertThatThrownBy(() -> paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com", null, null, null)))
                 .isInstanceOf(OrderNotFoundException.class);
 
         verify(gatewayFactory, never()).forProvider(any());
@@ -171,9 +171,9 @@ class PaymentServiceTest {
         when(orderClient.findById(7L)).thenReturn(pendingOrder());
         when(gatewayFactory.forProvider(ProviderType.MERCADO_PAGO)).thenReturn(gateway);
         when(gateway.createPreference(any()))
-                .thenThrow(new PaymentGatewayUnavailableException("El proveedor de pagos respondió 500"));
+                .thenThrow(new PaymentGatewayUnavailableException("El proveedor de pagos respondiÃ³ 500"));
 
-        assertThatThrownBy(() -> paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com")))
+        assertThatThrownBy(() -> paymentService.create(new CreatePaymentRequest(7L, "ana@mail.com", null, null, null)))
                 .isInstanceOf(PaymentGatewayUnavailableException.class);
 
         verify(outboxWriter, never()).append(anyString(), anyLong(), anyString(), any());
@@ -358,3 +358,4 @@ class PaymentServiceTest {
                 "accredited", "visa", "credit_card", new BigDecimal(amount), "ARS", "ORD-7");
     }
 }
+
