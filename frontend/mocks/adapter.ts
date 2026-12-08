@@ -16,7 +16,7 @@ export type MockRouteContext = {
 };
 
 export type MockRoute = {
-  method: "GET" | "POST" | "PUT" | "PATCH";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Static path or a pattern with `:param` segments, e.g. `/products/:slug`. */
   path: string;
   /** Successful response status; defaults to 200. */
@@ -69,10 +69,13 @@ function matchPath(pattern: string, pathname: string): Record<string, string> | 
 function statusText(status: number): string {
   if (status === 200) return "OK";
   if (status === 201) return "Created";
+  if (status === 204) return "No Content";
   if (status === 400) return "Bad Request";
+  if (status === 401) return "Unauthorized";
   if (status === 403) return "Forbidden";
   if (status === 404) return "Not Found";
   if (status === 409) return "Conflict";
+  if (status === 503) return "Service Unavailable";
   return "Error";
 }
 

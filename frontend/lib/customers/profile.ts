@@ -60,7 +60,7 @@ const MONTHS = [
   "dic",
 ];
 
-function displayDate(value: string | null | undefined): string | null {
+export function displayDate(value: string | null | undefined): string | null {
   if (!value) {
     return null;
   }

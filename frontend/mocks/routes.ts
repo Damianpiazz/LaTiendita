@@ -8,6 +8,11 @@ import {
 } from "./data/admin";
 import { categories } from "./data/categories";
 import { customerApi, customerOrdersApi, customerProfile } from "./data/customer";
+import {
+  addWishlistMock,
+  listWishlistMock,
+  removeWishlistMock,
+} from "./data/wishlist";
 import { productDetails } from "./data/product-details";
 import { products } from "./data/products";
 import {
@@ -138,6 +143,40 @@ export const mockRoutes: MockRoute[] = [
     method: "GET",
     path: "/api/customers/me",
     handler: () => customerApi,
+  },
+  {
+    method: "GET",
+    path: "/api/customers/me/wishlist",
+    handler: ({ headers }) => listWishlistMock(currentMockUserId(headers)),
+  },
+  {
+    method: "POST",
+    path: "/api/customers/me/wishlist",
+    status: 201,
+    handler: ({ data, headers }) => {
+      const body = readBody<{ productId?: number | string }>(data);
+      const productId = Number(body?.productId);
+
+      if (!Number.isInteger(productId) || productId <= 0) {
+        throw new MockHttpError(400, { title: "Bad Request" });
+      }
+
+      return addWishlistMock(currentMockUserId(headers), productId);
+    },
+  },
+  {
+    method: "DELETE",
+    path: "/api/customers/me/wishlist/:productId",
+    status: 204,
+    handler: ({ params, headers }) => {
+      const productId = Number(params.productId);
+
+      if (!Number.isInteger(productId) || productId <= 0) {
+        throw new MockHttpError(400, { title: "Bad Request" });
+      }
+
+      return removeWishlistMock(currentMockUserId(headers), productId);
+    },
   },
   {
     method: "GET",

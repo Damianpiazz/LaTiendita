@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 const accountNavItems = [
   { label: "Resumen", href: "/mi-cuenta" },
   { label: "Mis pedidos", href: "/mi-cuenta/pedidos" },
+  { label: "Wishlist", href: "/mi-cuenta/wishlist" },
   { label: "Actividad", href: "/mi-cuenta/actividad" },
   { label: "Direcciones", href: "/mi-cuenta/direcciones" },
   { label: "Datos personales", href: "/mi-cuenta/datos" },

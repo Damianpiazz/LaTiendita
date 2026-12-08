@@ -9,15 +9,17 @@ import { AccountNav } from "@/features/customer/components/account-nav";
 export function AccountPageShell({
   title,
   description,
+  breadcrumbCurrent,
   children,
 }: {
   title: string;
   description: string;
+  breadcrumbCurrent?: string;
   children: React.ReactNode;
 }) {
   return (
     <div>
-      <AccountBreadcrumb />
+      <AccountBreadcrumb currentItem={breadcrumbCurrent} />
 
       <section className="bg-wf-canvas">
         <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-6 pb-16 pt-10 lg:flex-row lg:px-12">

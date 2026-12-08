@@ -2,6 +2,7 @@ import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { resetReviewsMock } from "./data/reviews";
+import { resetWishlistMock } from "./data/wishlist";
 import { createMockAdapter } from "./adapter";
 import { mockRoutes } from "./routes";
 
@@ -180,5 +181,140 @@ describe("mock review routes", () => {
       productId: "auriculares-inalambricos",
     });
     expect((summary as AxiosResponse).data.count).toBe(124);
+  });
+});
+
+describe("mock wishlist routes", () => {
+  beforeEach(() => {
+    resetWishlistMock();
+  });
+
+  it("lists the seeded rows in backend order and keeps users apart", async () => {
+    const seeded = (await call(
+      "GET",
+      "/api/customers/me/wishlist",
+      undefined,
+      undefined,
+      { "x-user-id": "mock-user-1" },
+    )) as AxiosResponse;
+
+    expect(seeded.status).toBe(200);
+    expect(seeded.data.items.map((item: { productId: number }) => item.productId)).toEqual([
+      7, 5, 10,
+    ]);
+
+    const other = (await call(
+      "GET",
+      "/api/customers/me/wishlist",
+      undefined,
+      undefined,
+      { "x-user-id": "user-b" },
+    )) as AxiosResponse;
+
+    expect(other.data.items).toEqual([]);
+  });
+
+  it("creates idempotently, isolates the row per user and re-reads it", async () => {
+    const created = (await call(
+      "POST",
+      "/api/customers/me/wishlist",
+      { productId: 7 },
+      undefined,
+      { "x-user-id": "user-b" },
+    )) as AxiosResponse;
+
+    expect(created.status).toBe(201);
+    expect(created.data).toMatchObject({
+      productId: 7,
+      name: "Auriculares inalámbricos",
+      availability: "AVAILABLE",
+    });
+
+    const duplicated = (await call(
+      "POST",
+      "/api/customers/me/wishlist",
+      { productId: 7 },
+      undefined,
+      { "x-user-id": "user-b" },
+    )) as AxiosResponse;
+
+    expect(duplicated.data.addedAt).toBe(created.data.addedAt);
+
+    const own = (await call(
+      "GET",
+      "/api/customers/me/wishlist",
+      undefined,
+      undefined,
+      { "x-user-id": "user-b" },
+    )) as AxiosResponse;
+    expect(own.data.items).toHaveLength(1);
+
+    const untouched = (await call(
+      "GET",
+      "/api/customers/me/wishlist",
+      undefined,
+      undefined,
+      { "x-user-id": "mock-user-1" },
+    )) as AxiosResponse;
+    expect(untouched.data.items).toHaveLength(3);
+  });
+
+  it("deletes idempotently with 204 and keeps the other users intact", async () => {
+    const removed = (await call(
+      "DELETE",
+      "/api/customers/me/wishlist/7",
+      undefined,
+      undefined,
+      { "x-user-id": "mock-user-1" },
+    )) as AxiosResponse;
+
+    expect(removed.status).toBe(204);
+
+    const again = (await call(
+      "DELETE",
+      "/api/customers/me/wishlist/7",
+      undefined,
+      undefined,
+      { "x-user-id": "mock-user-1" },
+    )) as AxiosResponse;
+    expect(again.status).toBe(204);
+
+    const own = (await call(
+      "GET",
+      "/api/customers/me/wishlist",
+      undefined,
+      undefined,
+      { "x-user-id": "mock-user-1" },
+    )) as AxiosResponse;
+    expect(own.data.items).toHaveLength(2);
+  });
+
+  it("rejects invalid ids and unknown products like the backend", async () => {
+    const invalidBody = await call(
+      "POST",
+      "/api/customers/me/wishlist",
+      {},
+      undefined,
+      { "x-user-id": "mock-user-1" },
+    );
+    expect((invalidBody as AxiosError).response?.status).toBe(400);
+
+    const unknown = await call(
+      "POST",
+      "/api/customers/me/wishlist",
+      { productId: 999 },
+      undefined,
+      { "x-user-id": "mock-user-1" },
+    );
+    expect((unknown as AxiosError).response?.status).toBe(404);
+
+    const invalidPath = await call(
+      "DELETE",
+      "/api/customers/me/wishlist/abc",
+      undefined,
+      undefined,
+      { "x-user-id": "mock-user-1" },
+    );
+    expect((invalidPath as AxiosError).response?.status).toBe(400);
   });
 });
