@@ -22,6 +22,16 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Conflict", ex.getMessage());
     }
 
+    @ExceptionHandler(ProductNotFoundException.class)
+    public ProblemDetail onProductNotFound(ProductNotFoundException ex) {
+        return problem(HttpStatus.NOT_FOUND, "Product not found", ex.getMessage());
+    }
+
+    @ExceptionHandler(ProductServiceUnavailableException.class)
+    public ProblemDetail onProductServiceUnavailable(ProductServiceUnavailableException ex) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", ex.getMessage());
+    }
+
     @ExceptionHandler(MissingGatewayHeaderException.class)
     public ProblemDetail onMissingGatewayHeader(MissingGatewayHeaderException ex) {
         return problem(HttpStatus.UNAUTHORIZED, "Unauthorized", ex.getMessage());

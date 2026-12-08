@@ -69,6 +69,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/customers/me").authenticated()
                 .requestMatchers(HttpMethod.PATCH, "/api/customers/me").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/customers/me/newsletter").authenticated()
+                // Wishlist propia: cualquier usuario autenticado. Va ANTES de las
+                // reglas admin de /api/customers/* para que /me/wishlist no caiga allí.
+                .requestMatchers(HttpMethod.GET, "/api/customers/me/wishlist").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/customers/me/wishlist").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/customers/me/wishlist/*").authenticated()
                 // Listado y consulta por id de customers son operaciones de administración.
                 .requestMatchers(HttpMethod.GET, "/api/customers").hasRole(ADMIN_ROLE)
                 // El prefijo /admin es explícito y no debe caer en /api/customers/*.

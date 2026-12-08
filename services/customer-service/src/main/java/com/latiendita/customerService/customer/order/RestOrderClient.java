@@ -3,6 +3,7 @@ package com.latiendita.customerService.customer.order;
 import java.math.BigDecimal;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -23,7 +24,7 @@ public class RestOrderClient implements OrderClient {
 
     private final RestClient restClient;
 
-    public RestOrderClient(RestClient restClient) {
+    public RestOrderClient(@Qualifier("orderRestClient") RestClient restClient) {
         this.restClient = restClient;
     }
 

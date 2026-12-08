@@ -314,6 +314,45 @@ class GatewayRoutingIntegrationTest {
     }
 
     @Test
+    void rechazaSinTokenLaWishlistPropia() {
+        ResponseEntity<String> response = rest.getForEntity(
+                "/api/customers/me/wishlist", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void permiteAlClienteLeerSuWishlistSinCaerEnLasReglasAdmin() {
+        String token = TestJwtFactory.token(42, "cliente");
+        ResponseEntity<String> response = rest.exchange("/api/customers/me/wishlist",
+                HttpMethod.GET, new HttpEntity<>(authHeaders(token)), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(lastRequestPath).isEqualTo("/api/customers/me/wishlist");
+        assertThat(lastUserHeader).isEqualTo("42");
+    }
+
+    @Test
+    void permiteAlClienteGuardarEnSuWishlist() {
+        String token = TestJwtFactory.token(42, "cliente");
+        ResponseEntity<String> response = rest.exchange("/api/customers/me/wishlist",
+                HttpMethod.POST, new HttpEntity<>(authHeaders(token)), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(lastRequestPath).isEqualTo("/api/customers/me/wishlist");
+    }
+
+    @Test
+    void permiteAlClienteQuitarDeSuWishlist() {
+        String token = TestJwtFactory.token(42, "cliente");
+        ResponseEntity<String> response = rest.exchange("/api/customers/me/wishlist/7",
+                HttpMethod.DELETE, new HttpEntity<>(authHeaders(token)), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(lastRequestPath).isEqualTo("/api/customers/me/wishlist/7");
+    }
+
+    @Test
     void rechazaAlClienteLaAdministracionDePromociones() {
         String token = TestJwtFactory.token(42, "cliente");
         ResponseEntity<String> response = rest.exchange("/api/admin/promotions", HttpMethod.GET,

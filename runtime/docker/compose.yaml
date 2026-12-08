@@ -243,6 +243,8 @@ services:
     environment:
       <<: *app-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/customer
+      # Wishlist (y cualquier consulta de producto) resuelve vía red interna.
+      PRODUCT_SERVICE_BASE_URL: http://product-service:8080
     healthcheck: *app-health
     depends_on: *db-dep
 
