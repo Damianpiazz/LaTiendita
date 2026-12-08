@@ -179,6 +179,26 @@ Los cards quedan centrados dentro del frame de 1440 × 828 y se verificó con
 introduce un token de color nuevo: mantiene el botón primario inverse y traslada
 la advertencia al copy, porque el wireframe todavía no define un token `danger`.
 
+### 3.3 Adición al frame Wishlist: enlace `Quitar`
+
+El frame `Wishlist Favoritos Wireframe` (`1701743934:812`) dibujaba
+`Ver producto` y `Agregar al carrito`, pero ninguna acción para quitar un ítem.
+Para que la pantalla sea operable se agregó un enlace de texto `Quitar` por fila,
+debajo del metadato de la columna `Producto`:
+
+| Componente | Frame / nodo | Medidas | Tokens |
+|---|---|---|---|
+| `Wishlist/Remove link` | dentro de cada `Copy` de `Item 1–3` | 40 × 15, Inter 12 / 400 | `text/muted` (`#71717A`) + `size/12` |
+
+Es la misma affordance que el `Quitar` del carrito (`CartItemRow`): texto plano,
+sin borde ni relleno, alineado a la izquierda y sin color de marca. El bloque
+`Copy` pasó de 413 × 36 a 413 × 56 para alojar las tres líneas (nombre, metadato
+y enlace); la fila conserva sus 80 px y el centrado vertical original. No se
+tocaron las columnas, los botones ni el resto del frame, y el enlace quedó
+vinculado a las variables `text/muted` y `size/12`. El alta desde el detalle de
+producto sigue sin control en el wireframe y se registra como pendiente en el
+ODD (`odd/tasks/integrar-perfil-wishlist-backend.md`, S10).
+
 ---
 
 ## 4. Migración de valores actuales → tokens

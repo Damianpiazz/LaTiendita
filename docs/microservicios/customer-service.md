@@ -3,7 +3,7 @@
 
 ## 1. Responsabilidad
 
-Gestiona el **perfil del cliente** de la plataforma: alta del registro de cliente a partir de la identidad emitida por Authorizer, datos de contacto, preferencias de newsletter con consentimiento y la vista de consulta del panel de **Admin Clientes**. Es la única fuente de verdad sobre los datos de negocio del cliente (identidad, contacto, estado y actividad); otros servicios la consultan, pero nunca almacenan copias de esta información.
+Gestiona el **perfil del cliente** de la plataforma: alta del registro de cliente a partir de la identidad emitida por Authorizer, datos de contacto, preferencias de newsletter con consentimiento, la **wishlist (favoritos)** del cliente y la vista de consulta del panel de **Admin Clientes**. Es la única fuente de verdad sobre los datos de negocio del cliente (identidad, contacto, estado, actividad y wishlist); otros servicios la consultan, pero nunca almacenan copias de esta información.
 
 **Lo que NO le pertenece** (para evitar solapamientos):
 
@@ -11,6 +11,7 @@ Gestiona el **perfil del cliente** de la plataforma: alta del registro de client
 - **Pedidos**: `order-service`.
 - **Reseñas**: `review-service`.
 - **Direcciones de entrega**: `shipment-service` (`delivery_addresses` es la única fuente de verdad; este servicio no almacena ni expone direcciones).
+- **Catálogo y stock**: `product-service`. Este servicio sólo guarda el `productId` y consulta el catálogo para mostrar nombre, precio, imagen y disponibilidad.
 
 ---
 
@@ -34,8 +35,23 @@ La identidad llega propagada por el gateway en los headers `X-User-Id` (claim `s
 | `GET` | `/api/customers/admin/export.csv` | Exportación CSV con el mismo filtrado y orden (incluye `phone`) | — (query params) | `200` `text/csv` | Sí (admin) |
 | `GET` | `/api/customers/{id}` | Detalle de un cliente para Admin Clientes (datos, estado y actividad) | — | `200` CustomerDto | Sí (admin) |
 | `PUT` | `/api/customers/me/newsletter` | Suscribe o da de baja de la newsletter, registrando el consentimiento | `NewsletterRequest` | `200` NewsletterDto | Sí (cliente) |
+| `GET` | `/api/customers/me/wishlist` | Lista los productos guardados por el cliente autenticado, ordenados por `created_at DESC, product_id DESC` (sin paginación, tope 200) | — | `200` `WishlistResponse` | Sí (cliente) |
+| `POST` | `/api/customers/me/wishlist` | Guarda un producto de forma idempotente; responde `201` si lo crea y `200` si ya existía | `WishlistItemRequest` `{ productId }` | `201`/`200` `WishlistItemDto` | Sí (cliente) |
+| `DELETE` | `/api/customers/me/wishlist/{productId}` | Quita un producto de la wishlist; idempotente y acotado a `X-User-Id` | — | `204` | Sí (cliente) |
 
-*Nota de integración:* el gateway enruta `/api/customers/**` a `customerService` y exige `hasRole("admin")` para `/api/customers` y `/api/customers/admin/**`. Las llamadas internas a `/api/orders/admin/**` reenvían únicamente los headers de identidad inyectados por el gateway (`X-User-Id`, `X-User-Email`, `X-User-Roles`), nunca datos del body ni otros headers.
+*Nota de integración:* el gateway enruta `/api/customers/**` a `customerService` y exige `hasRole("admin")` para `/api/customers` y `/api/customers/admin/**`. Las reglas `authenticated()` de `/api/customers/me`, `/api/customers/me/newsletter` y `/api/customers/me/wishlist/**` se evalúan **antes** de las reglas admin, por lo que `/me/wishlist` nunca cae en `/api/customers/*`. Las llamadas internas a `/api/orders/admin/**` reenvían únicamente los headers de identidad inyectados por el gateway (`X-User-Id`, `X-User-Email`, `X-User-Roles`), nunca datos del body ni otros headers.
+
+### 2.2 Reglas de Wishlist
+
+- **Identidad:** `customer_sub` se toma exclusivamente de `X-User-Id`; el `productId` del body nunca identifica al usuario.
+- **Unicidad:** `UNIQUE (customer_sub, product_id)`; un mismo `productId` puede estar en la wishlist de varios clientes.
+- **Idempotencia:** `POST` devuelve la fila existente con `200` si ya estaba guardada; `DELETE` responde `204` aunque la fila no existiera.
+- **Disponibilidad:** se resuelve consultando `GET /api/products/{productId}` en `product-service`:
+  - `quantity > 0` (y `published` distinto de `false` si viniera) ⇒ `AVAILABLE`.
+  - resuelto sin stock ⇒ `OUT_OF_STOCK`.
+  - 404 o `product-service` caído ⇒ `UNKNOWN`.
+- **UI:** `OUT_OF_STOCK` y `UNKNOWN` no permiten agregar al carrito; la fila sigue visible y removible. `Sin stock` nunca se agrega automáticamente desde la wishlist.
+- **Degradación:** si `product-service` está caído, `GET` devuelve los ítems con `availability = UNKNOWN` y nombre de reemplazo `Producto #<id>`; `POST` igual guarda la fila (degradado) y responde `201`. Si `product-service` responde `404`, el `POST` devuelve `404 Product not found` y no guarda. `DELETE` no depende de `product-service`.
 
 ### 2.1 Reglas de Admin Clientes
 
@@ -95,12 +111,24 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 | `updated_at` | `timestamptz` | ❌ | ❌ | ❌ | Fecha de modificación (auditoría) |
 | `deleted_at` | `timestamptz` | ❌ | ✅ | ❌ | Borrado lógico (marca de baja) |
 
+#### `<WishlistItem>` → tabla `wishlist_items`
+
+| Campo | Tipo | PK | Nullable | Unique | Descripción |
+|---|---|---|---|---|---|
+| `id` | `UUID` | ✅ | ❌ | ✅ | Identificador único |
+| `customer_sub` | `varchar(255)` | ❌ | ❌ | ✅ (con `product_id`) | Claim `sub` de Authorizer (`X-User-Id`) |
+| `product_id` | `bigint` | ❌ | ❌ | ✅ (con `customer_sub`) | Producto guardado; referencia lógica a `product-service` sin FK |
+| `created_at` | `timestamptz` | ❌ | ❌ | ❌ | Fecha en que se guardó (define el orden de la lista) |
+
+Sin FK a `customers`: la identidad pertenece a Authorizer y el perfil puede recrearse sin perder la wishlist.
+
 ### 4.2 Relaciones
 
 | Relación | Tipo | Descripción |
 |---|---|---|
 | `Customer` 1 → N `Order` | Uno-a-muchos | Un cliente puede tener muchos pedidos (reside en `order-service`; referencia cruzada por `id`/`authorizer_sub`, sin FK) |
 | `Customer` 1 → N `Review` | Uno-a-muchos | Un cliente puede publicar muchas reseñas (reside en `review-service`, sin FK) |
+| `Customer` 1 → N `WishlistItem` | Uno-a-muchos | Un cliente puede guardar muchos productos (misma base de `customer-service`, referencia lógica por `authorizer_sub`) |
 
 ### 4.3 Reglas de negocio
 
@@ -127,6 +155,9 @@ Formato de respuesta de error: **ProblemDetail (RFC 7807)**, emitido por `Global
 | `UpdateCustomerRequest` | `PATCH /api/customers/me` | `firstName`, `lastName`, `phone` | Datos de contacto (§2) |
 | `NewsletterRequest` | `PUT /api/customers/me/newsletter` | `newsletterOptIn` | El alta exige consentimiento explícito; la baja es inmediata (§4.3) |
 | `NewsletterDto` | `PUT /api/customers/me/newsletter` | `newsletterOptIn`, `newsletterConsentAt` | De `Customer` |
+| `WishlistItemRequest` | `POST /api/customers/me/wishlist` | `productId` | `@NotNull @Positive`; la identidad no viaja en el body |
+| `WishlistItemDto` | `GET/POST /api/customers/me/wishlist` | `productId`, `name`, `slug`, `sku`, `price`, `imageUrl`, `availability`, `addedAt` | `name` cae en `Producto #<id>` si `product-service` no resuelve; `slug`/`sku`/`price`/`imageUrl` son nullable; `availability ∈ {AVAILABLE, OUT_OF_STOCK, UNKNOWN}` (§2.2) |
+| `WishlistResponse` | `GET /api/customers/me/wishlist` | `items` | Sin `total` ni paginación; orden fijo por `created_at DESC, product_id DESC` |
 
 ---
 
@@ -143,6 +174,7 @@ No hay `JWT_SECRET`: el gateway valida el JWT (firma HS256 e issuer de Authorize
 | `SPRING_DATASOURCE_USERNAME` | Usuario de la base de datos | ✅ | — | `customer` |
 | `SPRING_DATASOURCE_PASSWORD` | Password de la base de datos | ✅ | — | *(secret)* |
 | `ORDER_SERVICE_BASE_URL` | Base URL de `order-service` (actividad en Admin Clientes) | ❌ | `http://localhost:8080` | `lb://orderService` |
+| `PRODUCT_SERVICE_BASE_URL` | Base URL de `product-service` (nombre, precio, imagen y disponibilidad de la wishlist) | ❌ | `http://localhost:8080` | `lb://productService` |
 | `KAFKA_BOOTSTRAP_SERVERS` | Brokers Kafka (consumo de `user-events`) | ❌ | `localhost:9092` | `kafka:9092` |
 | `EUREKA_URL` | URL del registro Eureka | ❌ | `http://localhost:8761/eureka` | `http://eureka:8761/eureka` |
 | `EUREKA_ENABLED` | Habilita el registro en Eureka | ❌ | `true` | `true` |
@@ -164,6 +196,7 @@ El servicio no declara perfiles Spring propios: la variación por entorno se res
 |---|---|---|---|---|
 | `gateway` | Enruta `/api/customers/**`, valida el JWT, inyecta `X-User-Id`/`X-User-Email`/`X-User-Roles` y propaga `X-Correlation-Id` | HTTP/REST (upstream; este servicio no lo llama) | El servicio no está expuesto fuera del gateway | ✅ Sí |
 | `order-service` | Agregados reales para Admin Clientes: `/api/orders/admin/customers/stats` y `/api/orders/admin/customers/summary` | HTTP/REST (`ORDER_SERVICE_BASE_URL`, por defecto `http://localhost:8080`) | Ceros y listas vacías con log `warn`; nunca se inventan pedidos | ❌ No |
+| `product-service` | Datos de catálogo de la wishlist: `GET /api/products/{productId}` | HTTP/REST (`PRODUCT_SERVICE_BASE_URL`, por defecto `http://localhost:8080`) | `GET` degrada a `UNKNOWN`; `POST` guarda degradado; `DELETE` no depende de él | ❌ No |
 
 ### 6.2 Dependencias externas
 
@@ -196,6 +229,7 @@ El servicio no declara perfiles Spring propios: la variación por entorno se res
 | Gestionar la newsletter | Suscribe con consentimiento explícito o da de baja de inmediato | `PUT /api/customers/me/newsletter` |
 | Panel de clientes | Listado con filtros por nombre, email, teléfono, estado y segmento, con KPIs y exportación CSV | `GET /api/customers/admin`, `/admin/summary`, `/admin/export.csv` |
 | Detalle de cliente | Devuelve datos, estado y actividad del cliente para el panel | `GET /api/customers/{id}` |
+| Gestionar la wishlist | Listar productos guardados, guardar uno (idempotente) y quitarlo; la disponibilidad se resuelve contra `product-service` | `GET/POST/DELETE /api/customers/me/wishlist` |
 | Clientes sin pedidos o con `order-service` caído | Los agregados de pedidos degradan a ceros y listas vacías con log `warn`; nunca se inventan pedidos | Integración con `order-service` |
 
 ---
@@ -208,6 +242,7 @@ Controles aplicados:
 
 - **Identidad obligatoria:** el perfil se resuelve por el `sub` de Authorizer (`X-User-Id`); no se acepta un identificador de usuario del body.
 - **Propiedad del perfil:** `GET`/`PATCH /api/customers/me` y la newsletter operan únicamente sobre el cliente autenticado.
+- **Propiedad de la wishlist:** `GET/POST/DELETE /api/customers/me/wishlist` operan únicamente sobre `X-User-Id`; el gateway exige `authenticated()` y las reglas van antes que las admin.
 - **Autorización administrativa:** `GET /api/customers`, `/api/customers/admin/**` y `GET /api/customers/{id}` exigen el rol `admin`, validado en el gateway.
 - **Sin credenciales:** el servicio nunca recibe, almacena ni valida contraseñas ni hashes; esa responsabilidad pertenece a Authorizer.
 - **Datos sensibles:** no se exponen direcciones (viven en `shipment-service`) ni campos internos como `deletedAt`.
@@ -225,6 +260,7 @@ Controles aplicados:
 | Logs | Salida estructurada `logstash` a consola; nivel por `LOGGING_LEVEL_ROOT` |
 | Correlación | `X-Correlation-Id` aceptado y propagado en llamadas salientes a `order-service` |
 | Degradación | Si `order-service` no responde, se registra `warn` y los agregados se resuelven con ceros o listas vacías |
+| Degradación wishlist | Si `product-service` no responde, se registra `warn` y la wishlist se sirve con `availability = UNKNOWN` |
 | Outbox | `customer-events` se publica vía outbox con relay y reintentos |
 | Apagado | `server.shutdown=graceful` con `spring.lifecycle.timeout-per-shutdown-phase=30s` |
 
@@ -234,8 +270,8 @@ Controles aplicados:
 
 | Nivel | Herramienta | Cobertura |
 |---|---|---|
-| Unitarias | JUnit 5 + Mockito | Reglas del perfil (`CustomerServiceTest`), newsletter (`NewsletterSubscriptionServiceTest`), panel y CSV (`AdminCustomerServiceTest`, `AdminCustomerControllerTest`), consumo de `USER_REGISTERED` (`UserRegisteredConsumerTest`), cliente de pedidos (`RestOrderClientTest`), outbox (`OutboxRelayTest`) y generación de datos (`CustomerDataGeneratorTest`) |
-| Integración | Spring Boot Test + Testcontainers | API completa (`CustomerApiIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
+| Unitarias | JUnit 5 + Mockito | Reglas del perfil (`CustomerServiceTest`), newsletter (`NewsletterSubscriptionServiceTest`), panel y CSV (`AdminCustomerServiceTest`, `AdminCustomerControllerTest`), consumo de `USER_REGISTERED` (`UserRegisteredConsumerTest`), cliente de pedidos (`RestOrderClientTest`), wishlist (`WishlistServiceTest`, `WishlistControllerTest`, `RestWishlistProductClientTest`), outbox (`OutboxRelayTest`) y generación de datos (`CustomerDataGeneratorTest`) |
+| Integración | Spring Boot Test + Testcontainers | API completa (`CustomerApiIntegrationTest`), wishlist y degradación (`WishlistApiIntegrationTest`), seeder (`DatabaseSeederIntegrationTest`, `SeederProfileGuardTest`) |
 
 ```powershell
 Set-Location services/customer-service
